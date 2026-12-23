@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   MapPin,
-  Car,
   Star,
   Receipt,
   XCircle,
@@ -12,9 +11,13 @@ import {
   Wallet,
   ChevronLeft,
   Search,
+  Clock,
+  Users,
+  Crosshair,
 } from "lucide-react";
 import { MobileShell } from "@/layouts/MobileShell";
-import { IranMap } from "@/components/map/IranMap";
+import { IranMap, type Coords, type NearbyDriverPin } from "@/components/map/IranMap";
+import { VehicleIcon } from "@/components/brand/VehicleIcons";
 import { StatefulButton, type ButtonState } from "@/components/motion/button/stateful";
 import { Button } from "@/components/motion/button";
 import { Input } from "@/components/motion/input";
@@ -71,15 +74,18 @@ interface DriverInfo {
 
 export function PassengerRidePage() {
   const qc = useQueryClient();
-  const [stage, setStage] = useState<"where_to" | "choose_ride">("where_to");
+  const [stage, setStage] = useState<"where_to" | "pin_pickup" | "pin_dropoff" | "choose_ride">("where_to");
   const [pickupAddress, setPickupAddress] = useState("Azadi Square - North Taxi Stand");
-  const [pickupCoords, setPickupCoords] = useState({ lat: 35.7005, lng: 51.3385 });
-  const [dropoffAddress, setDropoffAddress] = useState("Mehrabad International Airport - Terminal 1 & 2");
-  const [dropoffCoords, setDropoffCoords] = useState({ lat: 35.6901, lng: 51.3142 });
+  const [pickupCoords, setPickupCoords] = useState<Coords>({ lat: 35.7005, lng: 51.3385 });
+  const [dropoffAddress, setDropoffAddress] = useState("Mehrabad Airport - Terminal 1 & 2");
+  const [dropoffCoords, setDropoffCoords] = useState<Coords>({ lat: 35.6901, lng: 51.3142 });
+  const [pinDraft, setPinDraft] = useState<Coords>({ lat: 35.7005, lng: 51.3385 });
+
   const [selectedService, setSelectedService] = useState("standard");
   const [paymentMethod, setPaymentMethod] = useState("WALLET");
   const [promoCode, setPromoCode] = useState("");
-  const [quote, setQuote] = useState<FareQuote | null>(null);
+  const [pickupTiming, setPickupTiming] = useState<"now" | "later">("now");
+  const [quotesByCode, setQuotesByCode] = useState<Record<string, FareQuote>>({});
   const [activeRideId, setActiveRideId] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
@@ -118,6 +124,16 @@ export function PassengerRidePage() {
       }>("/api/v1/locations/pois"),
   });
 
+  // Live nearby online drivers shown on the map
+  const { data: nearbyData } = useQuery({
+    queryKey: ["nearby-drivers", pickupCoords.lat, pickupCoords.lng],
+    queryFn: () =>
+      apiFetch<{ drivers: NearbyDriverPin[] }>(
+        `/api/v1/locations/drivers/nearby?lat=${pickupCoords.lat}&lng=${pickupCoords.lng}&radius_km=15`
+      ),
+    refetchInterval: 6000,
+  });
+
   const { data: activeRide } = useQuery({
     queryKey: ["ride", activeRideId],
     queryFn: () => apiFetch<Ride>(`/api/v1/rides/${activeRideId}`),
@@ -148,38 +164,54 @@ export function PassengerRidePage() {
     refetchInterval: 4000,
   });
 
-  const getQuote = async (svcCode = selectedService) => {
+  const loadAllQuotes = async () => {
+    const types = serviceTypesData?.service_types ?? [
+      { code: "eco" },
+      { code: "standard" },
+      { code: "comfort" },
+      { code: "xl" },
+    ];
     setQuoteBtnState("loading");
     try {
-      const res = await apiFetch<FareQuote>("/api/v1/pricing/quotes", {
-        method: "POST",
-        body: JSON.stringify({
-          service_type_code: svcCode,
-          pickup_lat: pickupCoords.lat,
-          pickup_lng: pickupCoords.lng,
-          dropoff_lat: dropoffCoords.lat,
-          dropoff_lng: dropoffCoords.lng,
-          promo_code: promoCode.trim(),
-        }),
+      const results = await Promise.all(
+        types.map((t) =>
+          apiFetch<FareQuote>("/api/v1/pricing/quotes", {
+            method: "POST",
+            body: JSON.stringify({
+              service_type_code: t.code,
+              pickup_lat: pickupCoords.lat,
+              pickup_lng: pickupCoords.lng,
+              dropoff_lat: dropoffCoords.lat,
+              dropoff_lng: dropoffCoords.lng,
+              promo_code: promoCode.trim(),
+            }),
+          })
+        )
+      );
+      const map: Record<string, FareQuote> = {};
+      results.forEach((q) => {
+        map[q.service_type_code] = q;
       });
-      setQuote(res);
+      setQuotesByCode(map);
       setStage("choose_ride");
       setQuoteBtnState("idle");
     } catch (err: any) {
       setQuoteBtnState("error");
-      toast.error(err?.message || "Failed to calculate fare");
+      toast.error(err?.message || "Failed to calculate fares");
       setTimeout(() => setQuoteBtnState("idle"), 1500);
     }
   };
 
+  const selectedQuote = quotesByCode[selectedService];
+
   const requestRide = async () => {
-    if (!quote) return;
+    if (!selectedQuote) return;
     setBookBtnState("loading");
     try {
       const res = await apiFetch<Ride>("/api/v1/rides", {
         method: "POST",
         body: JSON.stringify({
-          fare_quote_id: quote.id,
+          fare_quote_id: selectedQuote.id,
           payment_method: paymentMethod,
           pickup_lat: pickupCoords.lat,
           pickup_lng: pickupCoords.lng,
@@ -235,6 +267,9 @@ export function PassengerRidePage() {
     },
   });
 
+  const isPinMode = stage === "pin_pickup" ? "pickup" : stage === "pin_dropoff" ? "dropoff" : null;
+  const activeTypes = serviceTypesData?.service_types ?? [];
+
   return (
     <MobileShell
       mode="passenger"
@@ -262,184 +297,265 @@ export function PassengerRidePage() {
         </div>
       }
     >
-      {/* Full-bleed Uber-style interactive Iran OpenStreetMap */}
-      <div className="relative flex-1 min-h-[calc(100dvh-7.5rem)] w-full overflow-hidden">
-        <IranMap
-          pickup={pickupCoords}
-          dropoff={dropoffCoords}
-          driver={driverLoc ? { lat: driverLoc.latitude, lng: driverLoc.longitude } : null}
-          onMapClick={(c) => {
-            if (activeRide && activeRide.status !== "CANCELLED") return;
-            setDropoffCoords(c);
-            setDropoffAddress(`Pinned (${c.lat.toFixed(4)}, ${c.lng.toFixed(4)})`);
-            setQuote(null);
-          }}
-        />
+      <div className="relative flex-1 flex flex-col min-h-[calc(100dvh-7.5rem)] w-full overflow-hidden">
+        {/* Top Map Area (Full screen in where_to/pinMode, Top ~44% in choose_ride like Uber) */}
+        <div
+          className={`relative w-full transition-all duration-300 ${
+            !activeRide && stage === "choose_ride" ? "h-[42dvh]" : "flex-1 min-h-[55dvh]"
+          }`}
+        >
+          <IranMap
+            pickup={pickupCoords}
+            dropoff={dropoffCoords}
+            driver={driverLoc ? { lat: driverLoc.latitude, lng: driverLoc.longitude } : null}
+            nearbyDrivers={nearbyData?.drivers ?? []}
+            pinMode={isPinMode}
+            showRoute={stage === "choose_ride" || !!activeRide}
+            pickupLabel={
+              stage === "choose_ride" && selectedQuote
+                ? `From ${pickupAddress.split("-")[0].trim()} • ~${Math.round(selectedQuote.duration_seconds / 60)} min`
+                : undefined
+            }
+            dropoffLabel={stage === "choose_ride" ? `To ${dropoffAddress.split("-")[0].trim()}` : undefined}
+            onCenterChange={(c) => {
+              if (isPinMode) setPinDraft(c);
+            }}
+          />
 
-        {/* Floating Top Status Pill */}
-        <div className="pointer-events-none absolute top-3 left-3 right-3 z-[400] flex items-center justify-between text-[11px]">
-          <span className="px-3 py-1 rounded-full glass-strong border border-border font-medium">
-            {activeRide ? activeRide.status.replaceAll("_", " ") : "Tehran, Iran • Tap map to pin destination"}
-          </span>
-          {driverLoc && (
-            <span className="px-2.5 py-1 rounded-full glass-strong border border-border font-mono text-success">
-              Driver Live
-            </span>
-          )}
+          {/* Top Left Back / Status Pill */}
+          <div className="absolute top-3 left-3 z-[450] flex items-center gap-2">
+            {(stage === "choose_ride" || isPinMode) && !activeRide ? (
+              <button
+                type="button"
+                onClick={() => setStage("where_to")}
+                className="h-9 w-9 rounded-full glass-strong border border-border flex items-center justify-center hover:border-border-strong"
+                aria-label="Back"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            ) : (
+              <span className="px-3 py-1 rounded-full glass-strong border border-border text-[11px] font-medium">
+                {activeRide
+                  ? activeRide.status.replaceAll("_", " ")
+                  : `Tehran • ${(nearbyData?.drivers?.length ?? 0)} drivers nearby`}
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Floating Bottom Uber-Style Sheet */}
-        <div className="absolute inset-x-3 bottom-3 z-[400] rounded-3xl glass-strong border border-border p-4 shadow-2xl space-y-3 max-h-[62dvh] overflow-y-auto scrollbar-hide">
-          {!activeRide || activeRide.status === "CANCELLED" ? (
-            stage === "where_to" ? (
-              <>
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-semibold tracking-tight flex items-center gap-2">
-                    <Search className="h-4 w-4 text-muted-foreground" /> Where to?
-                  </h2>
-                  <span className="text-[11px] text-muted-foreground">Tehran Metro</span>
-                </div>
+        {/* Bottom Panel (Uber-style docked sheet in choose_ride, floating glass in where_to/pinMode) */}
+        {!activeRide || activeRide.status === "CANCELLED" ? (
+          isPinMode ? (
+            <div className="p-4 bg-card border-t border-border space-y-3 z-20">
+              <div>
+                <h2 className="text-base font-semibold">
+                  {isPinMode === "pickup" ? "Choose your pickup spot" : "Choose your destination"}
+                </h2>
+                <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                  {pinDraft.lat.toFixed(5)}, {pinDraft.lng.toFixed(5)}
+                </p>
+              </div>
+              <Button
+                className="w-full h-11 rounded-xl"
+                onClick={() => {
+                  const label = `Pinned (${pinDraft.lat.toFixed(4)}, ${pinDraft.lng.toFixed(4)})`;
+                  if (isPinMode === "pickup") {
+                    setPickupCoords(pinDraft);
+                    setPickupAddress(label);
+                  } else {
+                    setDropoffCoords(pinDraft);
+                    setDropoffAddress(label);
+                  }
+                  setStage("where_to");
+                }}
+              >
+                {isPinMode === "pickup" ? "Confirm pickup" : "Confirm destination"}
+              </Button>
+              <Button variant="ghost" className="w-full h-9 text-xs" onClick={() => setStage("where_to")}>
+                Cancel
+              </Button>
+            </div>
+          ) : stage === "where_to" ? (
+            <div className="absolute inset-x-3 bottom-3 z-[450] rounded-3xl glass-strong border border-border p-4 shadow-2xl space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-semibold tracking-tight flex items-center gap-2">
+                  <Search className="h-4 w-4 text-muted-foreground" /> Where to?
+                </h2>
+                <span className="text-[11px] text-muted-foreground">Tehran, Iran</span>
+              </div>
 
-                <div className="space-y-2.5">
-                  <Input
-                    value={pickupAddress}
-                    onChange={(v) => {
-                      setPickupAddress(v);
-                      setQuote(null);
-                    }}
-                    placeholder="Pickup location"
-                    leftIcon={<MapPin className="h-4 w-4 text-success" />}
-                  />
-                  <Input
-                    value={dropoffAddress}
-                    onChange={(v) => {
-                      setDropoffAddress(v);
-                      setQuote(null);
-                    }}
-                    placeholder="Where to?"
-                    leftIcon={<MapPin className="h-4 w-4 text-accent" />}
-                  />
-                </div>
-
-                {poisData?.pois && poisData.pois.length > 0 && (
-                  <div className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
-                    {poisData.pois.flatMap((poi) =>
-                      poi.entrances.map((ent) => (
-                        <button
-                          key={ent.id}
-                          type="button"
-                          onClick={() => {
-                            setDropoffAddress(`${poi.name} - ${ent.entrance_name}`);
-                            setDropoffCoords({ lat: ent.latitude, lng: ent.longitude });
-                            setQuote(null);
-                          }}
-                          className="shrink-0 px-2.5 py-1.5 rounded-full border border-border bg-secondary/80 text-[11px] hover:border-border-strong transition-colors"
-                        >
-                          {poi.name.split(" ")[0]} • {ent.entrance_name}
-                        </button>
-                      ))
-                    )}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <Input
+                      value={pickupAddress}
+                      onChange={setPickupAddress}
+                      placeholder="Pickup location"
+                      leftIcon={<MapPin className="h-4 w-4 text-success" />}
+                    />
                   </div>
-                )}
-
-                <StatefulButton className="w-full h-11 rounded-xl" state={quoteBtnState} onClick={() => getQuote()}>
-                  Choose a Ride
-                </StatefulButton>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setStage("where_to")}
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    className="h-10 w-10 shrink-0 rounded-xl"
+                    title="Set pickup on map"
+                    onClick={() => {
+                      setPinDraft(pickupCoords);
+                      setStage("pin_pickup");
+                    }}
                   >
-                    <ChevronLeft className="h-4 w-4" /> Edit route
-                  </button>
-                  {quote && (
-                    <span className="text-xs text-muted-foreground">
-                      {(quote.distance_meters / 1000).toFixed(1)} km • ~{Math.round(quote.duration_seconds / 60)} min
-                    </span>
+                    <Crosshair className="h-4 w-4" />
+                  </Button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <Input
+                      value={dropoffAddress}
+                      onChange={setDropoffAddress}
+                      placeholder="Where to?"
+                      leftIcon={<MapPin className="h-4 w-4 text-primary" />}
+                    />
+                  </div>
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    className="h-10 w-10 shrink-0 rounded-xl"
+                    title="Set destination on map"
+                    onClick={() => {
+                      setPinDraft(dropoffCoords);
+                      setStage("pin_dropoff");
+                    }}
+                  >
+                    <Crosshair className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {poisData?.pois && poisData.pois.length > 0 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
+                  {poisData.pois.flatMap((poi) =>
+                    poi.entrances.map((ent) => (
+                      <button
+                        key={ent.id}
+                        type="button"
+                        onClick={() => {
+                          setDropoffAddress(`${poi.name} - ${ent.entrance_name}`);
+                          setDropoffCoords({ lat: ent.latitude, lng: ent.longitude });
+                        }}
+                        className="shrink-0 px-2.5 py-1.5 rounded-full border border-border bg-secondary/80 text-[11px] hover:border-border-strong transition-colors"
+                      >
+                        {poi.name.split(" ")[0]} • {ent.entrance_name}
+                      </button>
+                    ))
                   )}
-                </div>
-
-                <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-                  {(serviceTypesData?.service_types ?? []).map((st) => (
-                    <button
-                      key={st.code}
-                      type="button"
-                      onClick={() => {
-                        setSelectedService(st.code);
-                        getQuote(st.code);
-                      }}
-                      className={`shrink-0 w-32 p-3 rounded-2xl border text-left transition-all ${
-                        selectedService === st.code
-                          ? "border-primary bg-primary/10"
-                          : "border-border bg-card hover:border-border-strong"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <Car className="h-4 w-4 text-foreground" />
-                        <span className="text-[10px] text-muted-foreground">{st.max_passengers}p</span>
-                      </div>
-                      <p className="font-semibold text-xs mt-1.5">{st.display_name}</p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        From {formatMoney(st.minimum_fare_minor, st.currency)}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Payment" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="WALLET">Taxi Wallet</SelectItem>
-                      <SelectItem value="CARD_SANDBOX">Card</SelectItem>
-                      <SelectItem value="CASH">Cash</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    value={promoCode}
-                    onChange={(v) => setPromoCode(v)}
-                    placeholder="Promo (BAVOO20)"
-                    leftIcon={<Tag className="h-3.5 w-3.5 text-muted-foreground" />}
-                  />
-                </div>
-
-                {quote && (
-                  <div className="flex items-center justify-between pt-1">
-                    <div>
-                      <p className="text-[11px] text-muted-foreground">Total Fare</p>
-                      <p className="text-xl font-bold">{formatMoney(quote.total_amount_minor, quote.currency)}</p>
-                    </div>
-                    <StatefulButton
-                      className="h-11 px-6 rounded-xl"
-                      state={bookBtnState}
-                      onClick={requestRide}
-                    >
-                      Request {selectedService.toUpperCase()}
-                    </StatefulButton>
-                  </div>
-                )}
-              </>
-            )
-          ) : (
-            <div className="space-y-3">
-              {activeRide.status === "SEARCHING" && (
-                <div className="flex items-center gap-3 py-2">
-                  <Loader variant="dots" size={24} />
-                  <div>
-                    <h3 className="font-semibold text-sm">Connecting you to a driver...</h3>
-                    <p className="text-xs text-muted-foreground">Broadcasting to nearby Tehran drivers</p>
-                  </div>
                 </div>
               )}
 
-              {driverInfo && (
-                <div className="flex items-center justify-between p-3 rounded-2xl bg-card border border-border">
+              <StatefulButton className="w-full h-11 rounded-xl" state={quoteBtnState} onClick={loadAllQuotes}>
+                Choose a ride
+              </StatefulButton>
+            </div>
+          ) : (
+            /* Uber-style "Choose a ride" vertical list */
+            <div className="flex-1 bg-background border-t border-border flex flex-col justify-between p-4 space-y-3 z-20">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Choose a ride</h2>
+                <button
+                  type="button"
+                  onClick={() => setPickupTiming((t) => (t === "now" ? "later" : "now"))}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary border border-border text-[11px] font-medium"
+                >
+                  <Clock className="h-3 w-3" />
+                  {pickupTiming === "now" ? "Pickup now" : "Schedule (+30m)"}
+                </button>
+              </div>
+
+              <div className="space-y-1.5 max-h-[26dvh] overflow-y-auto scrollbar-hide">
+                {activeTypes.map((st) => {
+                  const q = quotesByCode[st.code];
+                  const isSelected = selectedService === st.code;
+                  return (
+                    <button
+                      key={st.code}
+                      type="button"
+                      onClick={() => setSelectedService(st.code)}
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl border transition-all text-left ${
+                        isSelected
+                          ? "border-primary bg-primary/10"
+                          : "border-transparent bg-card/60 hover:border-border"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <VehicleIcon code={st.code} className="w-14 h-9 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-sm">{st.display_name}</span>
+                            <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground">
+                              <Users className="h-3 w-3" /> {st.max_passengers}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground truncate">
+                            {q ? `${Math.round(q.duration_seconds / 60)} min • ${(q.distance_meters / 1000).toFixed(1)} km` : st.description}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-bold text-sm shrink-0 ml-2">
+                        {q ? formatMoney(q.total_amount_minor, q.currency) : formatMoney(st.minimum_fare_minor, st.currency)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-border">
+                <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                  <SelectTrigger className="w-full h-9 text-xs">
+                    <SelectValue placeholder="Payment" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="WALLET">Taxi Wallet</SelectItem>
+                    <SelectItem value="CARD_SANDBOX">Card (Sandbox)</SelectItem>
+                    <SelectItem value="CASH">Cash</SelectItem>
+                  </SelectContent>
+                </Select>
+                <div className="flex gap-1">
+                  <Input
+                    value={promoCode}
+                    onChange={setPromoCode}
+                    placeholder="BAVOO20"
+                    leftIcon={<Tag className="h-3.5 w-3.5 text-muted-foreground" />}
+                  />
+                  {promoCode.trim() && (
+                    <Button size="sm" variant="secondary" onClick={loadAllQuotes} className="shrink-0">
+                      Apply
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <StatefulButton className="w-full h-11 rounded-xl" state={bookBtnState} onClick={requestRide}>
+                Request {activeTypes.find((t) => t.code === selectedService)?.display_name ?? "Bavoo Taxi"}
+              </StatefulButton>
+            </div>
+          )
+        ) : (
+          /* Active Ride Sheet */
+          <div className="absolute inset-x-3 bottom-3 z-[450] rounded-3xl glass-strong border border-border p-4 shadow-2xl space-y-3">
+            {activeRide.status === "SEARCHING" && (
+              <div className="flex items-center gap-3 py-1">
+                <Loader variant="dots" size={24} />
+                <div>
+                  <h3 className="font-semibold text-sm">Connecting you to a driver...</h3>
+                  <p className="text-xs text-muted-foreground">Broadcasting to nearby Tehran drivers</p>
+                </div>
+              </div>
+            )}
+
+            {driverInfo && (
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-card border border-border">
+                <div className="flex items-center gap-3">
+                  <VehicleIcon code={activeRide.service_type_code} className="w-12 h-8 shrink-0" />
                   <div>
                     <p className="font-semibold text-sm">{driverInfo.full_name}</p>
                     <p className="text-xs text-muted-foreground">
@@ -448,76 +564,75 @@ export function PassengerRidePage() {
                         : "Assigned Driver"}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1 text-xs font-semibold">
-                    <Star className="h-3.5 w-3.5 fill-warning text-warning" />
-                    <span>{driverInfo.rating_avg.toFixed(1)}</span>
-                  </div>
                 </div>
-              )}
-
-              <div className="flex items-center justify-between text-xs border-t border-border pt-2.5">
-                <span className="text-muted-foreground">Fare ({activeRide.payment_method})</span>
-                <span className="font-semibold text-sm">
-                  {formatMoney(activeRide.final_amount_minor, activeRide.currency)} •{" "}
-                  <span className="text-success">{activeRide.payment_status}</span>
-                </span>
+                <div className="flex items-center gap-1 text-xs font-semibold">
+                  <Star className="h-3.5 w-3.5 fill-warning text-warning" />
+                  <span>{driverInfo.rating_avg.toFixed(1)}</span>
+                </div>
               </div>
+            )}
 
-              {activeRide.status === "COMPLETED" ? (
-                <div className="space-y-2.5">
-                  {!rated && (
-                    <div className="p-2.5 rounded-xl bg-secondary border border-border flex items-center justify-between">
-                      <span className="text-xs font-medium">Rate your driver</span>
-                      <div className="flex items-center gap-1">
-                        {[1, 2, 3, 4, 5].map((s) => (
-                          <button
-                            key={s}
-                            type="button"
-                            onClick={() => {
-                              setRating(s);
-                              rateMutation.mutate(s);
-                            }}
-                            className="p-1"
-                          >
-                            <Star
-                              className={`h-4 w-4 ${s <= rating ? "fill-warning text-warning" : "text-muted-foreground"}`}
-                            />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button variant="secondary" className="h-10 rounded-xl" onClick={() => setReceiptOpen(true)}>
-                      <Receipt className="h-4 w-4 mr-1.5" /> Receipt
-                    </Button>
-                    <Button
-                      className="h-10 rounded-xl"
-                      onClick={() => {
-                        setActiveRideId(null);
-                        setQuote(null);
-                        setRated(false);
-                        setStage("where_to");
-                      }}
-                    >
-                      New Ride
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                ["REQUESTED", "SEARCHING", "DRIVER_ASSIGNED", "DRIVER_ARRIVING"].includes(activeRide.status) && (
-                  <Button
-                    variant="secondary"
-                    className="w-full h-10 rounded-xl text-destructive border border-destructive/30"
-                    onClick={() => cancelMutation.mutate()}
-                  >
-                    <XCircle className="h-4 w-4 mr-1.5" /> Cancel Ride
-                  </Button>
-                )
-              )}
+            <div className="flex items-center justify-between text-xs border-t border-border pt-2.5">
+              <span className="text-muted-foreground">Fare ({activeRide.payment_method})</span>
+              <span className="font-semibold text-sm">
+                {formatMoney(activeRide.final_amount_minor, activeRide.currency)} •{" "}
+                <span className="text-success">{activeRide.payment_status}</span>
+              </span>
             </div>
-          )}
-        </div>
+
+            {activeRide.status === "COMPLETED" ? (
+              <div className="space-y-2.5">
+                {!rated && (
+                  <div className="p-2.5 rounded-xl bg-secondary border border-border flex items-center justify-between">
+                    <span className="text-xs font-medium">Rate your driver</span>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => {
+                            setRating(s);
+                            rateMutation.mutate(s);
+                          }}
+                          className="p-1"
+                        >
+                          <Star
+                            className={`h-4 w-4 ${s <= rating ? "fill-warning text-warning" : "text-muted-foreground"}`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="secondary" className="h-10 rounded-xl" onClick={() => setReceiptOpen(true)}>
+                    <Receipt className="h-4 w-4 mr-1.5" /> Receipt
+                  </Button>
+                  <Button
+                    className="h-10 rounded-xl"
+                    onClick={() => {
+                      setActiveRideId(null);
+                      setRated(false);
+                      setStage("where_to");
+                    }}
+                  >
+                    New Ride
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              ["REQUESTED", "SEARCHING", "DRIVER_ASSIGNED", "DRIVER_ARRIVING"].includes(activeRide.status) && (
+                <Button
+                  variant="secondary"
+                  className="w-full h-10 rounded-xl text-destructive border border-destructive/30"
+                  onClick={() => cancelMutation.mutate()}
+                >
+                  <XCircle className="h-4 w-4 mr-1.5" /> Cancel Ride
+                </Button>
+              )
+            )}
+          </div>
+        )}
       </div>
 
       <BottomSheet
