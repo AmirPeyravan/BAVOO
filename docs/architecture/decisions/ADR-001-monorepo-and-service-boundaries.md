@@ -7,7 +7,7 @@
 Bavoo Taxi requires independent deployability, clear domain ownership, and future Super App extensibility without premature operational overhead (e.g., 10 separate Git repositories or Kubernetes/Istio).
 
 ## Decision
-Use a single **Monorepo** (`bavoo/`) containing 10 independently buildable Go microservices under `services/`, one modular React application under `frontend/bavoo-taxi-web/`, and a small technical-only Go module under `packages/shared-technical-libraries/`.
+Use a single **Monorepo** (`bavoo/`) separating `backend/` and `frontend/`: 10 independently buildable Go microservices under `backend/services/`, a thin technical-only Go module under `backend/packages/shared-technical-libraries/`, and one modular React application under `frontend/bavoo-taxi-web/`.
 
 ## Consequences
 - Each service has its own `go.mod`, `Dockerfile`, `migrations/`, and `api/openapi.yaml`.

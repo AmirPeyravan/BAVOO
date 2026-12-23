@@ -12,23 +12,23 @@ down:
 	docker compose down
 
 test:
-	@cd packages/shared-technical-libraries && go test ./...
+	@cd backend/packages/shared-technical-libraries && go test -race ./...
 	@for s in $(SERVICES); do \
 		echo "=== Testing $$s ==="; \
-		(cd services/$$s && go test ./...); \
+		(cd backend/services/$$s && go test -race ./...); \
 	done
 
 lint:
-	@cd packages/shared-technical-libraries && go vet ./...
+	@cd backend/packages/shared-technical-libraries && go vet ./...
 	@for s in $(SERVICES); do \
 		echo "=== Vetting $$s ==="; \
-		(cd services/$$s && go vet ./...); \
+		(cd backend/services/$$s && go vet ./...); \
 	done
 
 build:
 	@for s in $(SERVICES); do \
 		echo "=== Building $$s ==="; \
-		(cd services/$$s && go build -o bin/api ./cmd/api); \
+		(cd backend/services/$$s && go build -o bin/api ./cmd/api); \
 	done
 
 migrate:

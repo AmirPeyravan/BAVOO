@@ -2,8 +2,8 @@
 node_modules/
 frontend/bavoo-taxi-web/dist/
 bin/
-services/*/bin/
-services/*/*.exe
+backend/services/*/bin/
+backend/services/*/*.exe
 *.out
 *.test
 

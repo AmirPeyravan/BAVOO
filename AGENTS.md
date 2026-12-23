@@ -8,7 +8,7 @@ These rules are mandatory for all human engineers and AI coding agents working i
 2. **No Cross-Service DB Access:** Never query, join, or mutate another service's database.
 3. **No Cross-Database Foreign Keys:** Reference external entities by UUID only (e.g., `account_id`, `driver_id`, `ride_id`).
 4. **Explicit Contracts Only:** Services communicate synchronously via versioned REST+JSON APIs (`/api/v1/...`) and asynchronously via versioned NATS JetStream domain events (`<domain>.<action>.v1`).
-5. **Thin Shared Libraries:** `packages/shared-technical-libraries` must contain technical utilities only (logging, config, HTTP helpers, JWT verification, DB pool, outbox relay). Never place business domain models in shared libraries.
+5. **Thin Shared Libraries:** `backend/packages/shared-technical-libraries` must contain technical utilities only (logging, config, HTTP helpers, JWT verification, DB pool, outbox relay). Never place business domain models in shared libraries.
 
 ## 2. Go Backend Standards
 

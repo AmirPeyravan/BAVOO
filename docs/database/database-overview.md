@@ -21,5 +21,5 @@ Every microservice owns an isolated PostgreSQL 16 database with dedicated databa
 
 - **Identifiers:** UUIDv7 generated in application code (`google/uuid` v7) for time-ordered B-tree index locality.
 - **Timestamps:** All timestamps use `TIMESTAMPTZ` stored in UTC.
-- **Migrations:** Managed per service in `services/<service>/migrations/` using sequential numbered SQL files (`0001_init.up.sql`, `0001_init.down.sql`).
+- **Migrations:** Managed per service in `backend/services/<service>/migrations/` using sequential numbered SQL files (`0001_init.up.sql`, `0001_init.down.sql`).
 - **Data Access:** SQL-first via `jackc/pgx/v5` (`pgxpool`).

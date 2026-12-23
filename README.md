@@ -14,17 +14,20 @@ Bavoo Taxi is a microservices-based ride-hailing platform built with:
 
 ```text
 bavoo/
-├── services/                   # 10 independently buildable & deployable Go microservices
-│   ├── identity-service/       # Platform-level auth, OTP, JWT/JWKS, RBAC, OAuth clients
-│   ├── passenger-service/      # Passenger profiles, saved places, preferences, SOS contacts
-│   ├── driver-service/         # Driver onboarding, documents, vehicles, approval, availability
-│   ├── ride-service/           # Ride lifecycle state machine, stops, scheduling, history
-│   ├── dispatch-service/       # Driver discovery, offer creation, atomic accept/reject
-│   ├── location-service/       # PostGIS zones/POIs/entrances, Redis live GPS, ETA/routing
-│   ├── pricing-service/        # Service types, fare rules, reproducible quotes, promos
-│   ├── payment-wallet-service/ # Cash/online payments, internal Taxi wallet, double-entry ledger
-│   ├── notification-service/   # Templates, SMS/push/in-app delivery & retries
-│   └── operations-service/     # Support tickets, safety incidents, moderation, audit logs
+├── backend/
+│   ├── services/               # 10 independently buildable & deployable Go microservices
+│   │   ├── identity-service/       # Platform-level auth, OTP, JWT/JWKS, RBAC, OAuth clients
+│   │   ├── passenger-service/      # Passenger profiles, saved places, preferences, SOS contacts
+│   │   ├── driver-service/         # Driver onboarding, documents, vehicles, approval, availability
+│   │   ├── ride-service/           # Ride lifecycle state machine, stops, scheduling, history
+│   │   ├── dispatch-service/       # Driver discovery, offer creation, atomic accept/reject
+│   │   ├── location-service/       # PostGIS zones/POIs/entrances, Redis live GPS, ETA/routing
+│   │   ├── pricing-service/        # Service types, fare rules, reproducible quotes, promos
+│   │   ├── payment-wallet-service/ # Cash/online payments, internal Taxi wallet, double-entry ledger
+│   │   ├── notification-service/   # Templates, SMS/push/in-app delivery & retries
+│   │   └── operations-service/     # Support tickets, safety incidents, moderation, audit logs
+│   └── packages/
+│       └── shared-technical-libraries/ # Small technical Go utilities (config, logger, http, jwt, db, outbox)
 ├── frontend/
 │   └── bavoo-taxi-web/         # Mobile-first (390x844) Passenger/Driver + Operations workspace
 ├── contracts/
@@ -35,8 +38,6 @@ bavoo/
 │   ├── docker/                 # Postgres multi-DB init & Dockerfiles
 │   ├── gateway/                # Nginx API Gateway configuration
 │   └── local/                  # NATS & local dev configs
-├── packages/
-│   └── shared-technical-libraries/ # Small technical Go utilities (config, logger, http, jwt, db, outbox)
 ├── docs/                       # Architecture, ADRs, DB ERDs, Domains, Security, Roadmap
 ├── .agents/                    # Antigravity skills (beUI) & MCP configuration
 ├── AGENTS.md                   # Persistent engineering & architectural rules

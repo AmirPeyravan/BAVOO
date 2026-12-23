@@ -2,6 +2,10 @@
   "mcpServers": {
     "beui": {
       "serverUrl": "https://mcp.beui.dev/mcp"
+    },
+    "gopls": {
+      "command": "/home/amirpeyravan/go/bin/gopls",
+      "args": ["mcp"]
     }
   }
 }

@@ -1,6 +1,6 @@
 # OpenAPI Specifications
 
-Each microservice owns its versioned OpenAPI 3.1 contract under `services/<service>/api/openapi.yaml`.
+Each microservice owns its versioned OpenAPI 3.1 contract under `backend/services/<service>/api/openapi.yaml`.
 Consolidated gateway routes are exposed under `/api/v1/<domain>/*`:
 
 - `/api/v1/identity/*` -> `identity-service:8081`
