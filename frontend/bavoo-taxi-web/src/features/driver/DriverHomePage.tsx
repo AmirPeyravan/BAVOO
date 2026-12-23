@@ -3,10 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { MapPin, CheckCircle2, X } from "lucide-react";
 import { MobileShell } from "@/layouts/MobileShell";
+import { IranMap } from "@/components/map/IranMap";
 import { SlideActionButton } from "@/components/motion/slide-action-button";
 import { StatefulButton } from "@/components/motion/button/stateful";
 import { Input } from "@/components/motion/input";
 import { Switch } from "@/components/motion/switch";
+import { Loader } from "@/components/motion/loader";
 import { toast } from "@/components/motion/animated-toast-stack";
 import { apiFetch, formatMoney, setTokens } from "@/services/api";
 import { useAuth } from "@/stores/authStore";
@@ -31,6 +33,10 @@ interface Offer {
   currency: string;
   pickup_address: string;
   dropoff_address: string;
+  pickup_lat: number;
+  pickup_lng: number;
+  dropoff_lat: number;
+  dropoff_lng: number;
 }
 
 interface Ride {
@@ -38,6 +44,10 @@ interface Ride {
   status: string;
   pickup_address: string;
   dropoff_address: string;
+  pickup_lat: number;
+  pickup_lng: number;
+  dropoff_lat: number;
+  dropoff_lng: number;
   quoted_amount_minor: number;
   currency: string;
 }
@@ -75,8 +85,8 @@ export function DriverHomePage() {
   const activeRide = (ridesData?.rides ?? []).find((r) =>
     ["DRIVER_ASSIGNED", "DRIVER_ARRIVING", "DRIVER_ARRIVED", "IN_PROGRESS"].includes(r.status)
   );
+  const firstOffer = offersData?.offers?.[0];
 
-  // Send live GPS ping every 5s when online
   useEffect(() => {
     if (!isDriverRole || !isOnline) return;
     const ping = () => {
@@ -168,7 +178,6 @@ export function DriverHomePage() {
   const nextStep = (status: string): { next: string; label: string } | null => {
     switch (status) {
       case "DRIVER_ASSIGNED":
-        return { next: "DRIVER_ARRIVED", label: "Slide when Arrived at Pickup" };
       case "DRIVER_ARRIVING":
         return { next: "DRIVER_ARRIVED", label: "Slide when Arrived at Pickup" };
       case "DRIVER_ARRIVED":
@@ -180,108 +189,90 @@ export function DriverHomePage() {
     }
   };
 
+  const mapPickup = activeRide
+    ? { lat: activeRide.pickup_lat, lng: activeRide.pickup_lng }
+    : firstOffer
+      ? { lat: firstOffer.pickup_lat, lng: firstOffer.pickup_lng }
+      : { lat: 35.7025, lng: 51.3495 };
+
+  const mapDropoff = activeRide
+    ? { lat: activeRide.dropoff_lat, lng: activeRide.dropoff_lng }
+    : firstOffer
+      ? { lat: firstOffer.dropoff_lat, lng: firstOffer.dropoff_lng }
+      : { lat: 35.6901, lng: 51.3142 };
+
   return (
     <MobileShell
       mode="driver"
       title="Bavoo Driver"
+      fullBleed
       headerRight={
         <Link to="/passenger" className="text-xs font-medium text-muted-foreground hover:text-foreground">
           Passenger
         </Link>
       }
     >
-      <div className="p-4 space-y-4">
-        {!isDriverRole || (!isLoading && !driver) ? (
-          <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-            <h2 className="font-semibold text-base">Become a Bavoo Driver</h2>
-            <p className="text-xs text-muted-foreground">
-              Submit your driver profile and vehicle details for onboarding verification.
-            </p>
-            <Input
-              label="Full Name"
-              value={fullName}
-              onChange={setFullName}
-              placeholder="Alex Mercer"
-            />
-            <Input
-              label="Vehicle Plate Number"
-              value={plate}
-              onChange={setPlate}
-              placeholder="BAV-402"
-            />
-            <StatefulButton
-              className="w-full h-11 rounded-xl"
-              state={enrollAndApply.isPending ? "loading" : "idle"}
-              onClick={() => enrollAndApply.mutate()}
-            >
-              Submit Driver Application
-            </StatefulButton>
-          </div>
-        ) : driver ? (
-          <>
-            {/* Driver Status & Availability */}
-            <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-base">{driver.full_name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {driver.vehicle
-                      ? `${driver.vehicle.make} ${driver.vehicle.model} • ${driver.vehicle.plate_number}`
-                      : "No vehicle"}
-                  </p>
-                </div>
-                <span
-                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-full ${
-                    driver.onboarding_status === "APPROVED"
-                      ? "bg-emerald-500/10 text-emerald-700"
-                      : "bg-amber-500/10 text-amber-700"
-                  }`}
-                >
-                  {driver.onboarding_status}
-                </span>
-              </div>
+      <div className="relative flex-1 min-h-[calc(100dvh-7.5rem)] w-full overflow-hidden">
+        <IranMap
+          pickup={mapPickup}
+          dropoff={mapDropoff}
+          driver={{ lat: 35.7025, lng: 51.3495 }}
+        />
 
-              {driver.onboarding_status === "APPROVED" ? (
-                <div className="flex items-center justify-between pt-2 border-t border-border">
-                  <div>
-                    <p className="text-sm font-medium">{isOnline ? "Online & Available" : "Offline"}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {isOnline ? "Receiving Tehran ride offers" : "Toggle to start accepting rides"}
-                    </p>
-                  </div>
-                  <Switch
-                    checked={isOnline}
-                    onCheckedChange={(checked) => toggleAvail.mutate(checked ? "ONLINE_AVAILABLE" : "OFFLINE")}
-                  />
-                </div>
-              ) : (
-                <p className="text-xs text-amber-700 bg-amber-500/10 p-3 rounded-xl">
-                  Your application is {driver.onboarding_status}. An onboarding agent must approve your profile in{" "}
-                  <Link to="/operations" className="underline font-semibold">
-                    Operations
-                  </Link>{" "}
-                  before you can go online.
-                </p>
-              )}
+        {driver && driver.onboarding_status === "APPROVED" && (
+          <div className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between px-3.5 py-2 rounded-2xl glass-strong border border-border">
+            <div>
+              <p className="text-xs font-semibold">{isOnline ? "Online • Tehran" : "Offline"}</p>
+              <p className="text-[10px] text-muted-foreground">
+                {driver.vehicle ? `${driver.vehicle.make} ${driver.vehicle.model} • ${driver.vehicle.plate_number}` : ""}
+              </p>
             </div>
+            <Switch
+              checked={isOnline}
+              onCheckedChange={(checked) => toggleAvail.mutate(checked ? "ONLINE_AVAILABLE" : "OFFLINE")}
+            />
+          </div>
+        )}
 
-            {/* Active Ride Workflow */}
-            {activeRide && (
-              <div className="rounded-2xl border-2 border-foreground bg-card p-4 space-y-4">
+        <div className="absolute inset-x-3 bottom-3 z-[400] rounded-3xl glass-strong border border-border p-4 shadow-2xl space-y-3">
+          {!isDriverRole || (!isLoading && !driver) ? (
+            <div className="space-y-3">
+              <h2 className="font-semibold text-base">Become a Bavoo Driver</h2>
+              <Input label="Full Name" value={fullName} onChange={setFullName} placeholder="Alex Mercer" />
+              <Input label="Vehicle Plate Number" value={plate} onChange={setPlate} placeholder="BAV-402" />
+              <StatefulButton
+                className="w-full h-11 rounded-xl"
+                state={enrollAndApply.isPending ? "loading" : "idle"}
+                onClick={() => enrollAndApply.mutate()}
+              >
+                Submit Driver Application
+              </StatefulButton>
+            </div>
+          ) : driver ? (
+            driver.onboarding_status !== "APPROVED" ? (
+              <p className="text-xs text-warning bg-warning/10 p-3 rounded-xl">
+                Application status: <strong>{driver.onboarding_status}</strong>. Approve it in{" "}
+                <Link to="/operations" className="underline font-semibold">
+                  Operations
+                </Link>{" "}
+                to go online.
+              </p>
+            ) : activeRide ? (
+              <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 flex items-center gap-1">
-                    <CheckCircle2 className="h-4 w-4" /> Active Trip: {activeRide.status.replaceAll("_", " ")}
+                  <span className="text-xs font-bold uppercase tracking-wider text-success flex items-center gap-1">
+                    <CheckCircle2 className="h-4 w-4" /> {activeRide.status.replaceAll("_", " ")}
                   </span>
                   <span className="font-bold text-sm">
                     {formatMoney(activeRide.quoted_amount_minor, activeRide.currency)}
                   </span>
                 </div>
                 <div className="text-xs space-y-1">
-                  <p className="flex items-center gap-1.5 font-medium">
-                    <MapPin className="h-3.5 w-3.5 text-emerald-600" /> {activeRide.pickup_address}
+                  <p className="flex items-center gap-1.5 font-medium truncate">
+                    <MapPin className="h-3.5 w-3.5 text-success shrink-0" /> {activeRide.pickup_address}
                   </p>
-                  <p className="flex items-center gap-1.5 text-muted-foreground">
-                    <MapPin className="h-3.5 w-3.5 text-rose-600" /> {activeRide.dropoff_address}
+                  <p className="flex items-center gap-1.5 text-muted-foreground truncate">
+                    <MapPin className="h-3.5 w-3.5 text-accent shrink-0" /> {activeRide.dropoff_address}
                   </p>
                 </div>
                 {(() => {
@@ -298,54 +289,47 @@ export function DriverHomePage() {
                   );
                 })()}
               </div>
-            )}
-
-            {/* Incoming Ride Offers */}
-            {!activeRide && isOnline && (
+            ) : !isOnline ? (
+              <p className="text-xs text-muted-foreground text-center py-2">
+                You are offline. Toggle the switch above to start receiving rides.
+              </p>
+            ) : firstOffer ? (
               <div className="space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Incoming Ride Offers ({offersData?.offers.length ?? 0})
-                </h3>
-                {(offersData?.offers ?? []).length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-center py-8 border border-dashed border-border rounded-2xl">
-                    Waiting for nearby ride requests...
-                  </p>
-                ) : (
-                  (offersData?.offers ?? []).map((offer) => (
-                    <div key={offer.id} className="rounded-2xl border border-border bg-card p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700">
-                          New Offer
-                        </span>
-                        <span className="text-lg font-bold">
-                          {formatMoney(offer.estimated_fare_minor, offer.currency)}
-                        </span>
-                      </div>
-                      <div className="text-xs space-y-1">
-                        <p className="font-medium truncate">Pickup: {offer.pickup_address}</p>
-                        <p className="text-muted-foreground truncate">Dropoff: {offer.dropoff_address}</p>
-                      </div>
-                      <SlideActionButton
-                        className="w-full"
-                        completeLabel="Accepted!"
-                        onComplete={() => acceptOffer.mutate(offer.id)}
-                      >
-                        Slide to Accept Offer
-                      </SlideActionButton>
-                      <button
-                        type="button"
-                        onClick={() => rejectOffer.mutate(offer.id)}
-                        className="w-full py-2 text-xs text-muted-foreground hover:text-foreground flex items-center justify-center gap-1"
-                      >
-                        <X className="h-3.5 w-3.5" /> Decline
-                      </button>
-                    </div>
-                  ))
-                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-success/15 text-success">
+                    New Ride Request
+                  </span>
+                  <span className="text-lg font-bold">
+                    {formatMoney(firstOffer.estimated_fare_minor, firstOffer.currency)}
+                  </span>
+                </div>
+                <div className="text-xs space-y-1">
+                  <p className="font-medium truncate">Pickup: {firstOffer.pickup_address}</p>
+                  <p className="text-muted-foreground truncate">Dropoff: {firstOffer.dropoff_address}</p>
+                </div>
+                <SlideActionButton
+                  className="w-full"
+                  completeLabel="Accepted!"
+                  onComplete={() => acceptOffer.mutate(firstOffer.id)}
+                >
+                  Slide to Accept Offer
+                </SlideActionButton>
+                <button
+                  type="button"
+                  onClick={() => rejectOffer.mutate(firstOffer.id)}
+                  className="w-full py-1 text-xs text-muted-foreground hover:text-foreground flex items-center justify-center gap-1"
+                >
+                  <X className="h-3.5 w-3.5" /> Decline
+                </button>
               </div>
-            )}
-          </>
-        ) : null}
+            ) : (
+              <div className="flex items-center gap-3 py-1">
+                <Loader variant="dots" size={20} />
+                <p className="text-xs text-muted-foreground">Online — scanning for nearby Tehran requests...</p>
+              </div>
+            )
+          ) : null}
+        </div>
       </div>
     </MobileShell>
   );

@@ -1,15 +1,23 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { Car, Clock, Home, User, Wallet } from "lucide-react";
+import { BavooLogo } from "@/components/brand/BavooLogo";
 
 interface MobileShellProps {
   children: ReactNode;
   mode: "passenger" | "driver";
   title?: string;
   headerRight?: ReactNode;
+  fullBleed?: boolean;
 }
 
-export function MobileShell({ children, mode, title = "Bavoo Taxi", headerRight }: MobileShellProps) {
+export function MobileShell({
+  children,
+  mode,
+  title = "Bavoo Taxi",
+  headerRight,
+  fullBleed = false,
+}: MobileShellProps) {
   const navItems =
     mode === "passenger"
       ? [
@@ -28,19 +36,17 @@ export function MobileShell({ children, mode, title = "Bavoo Taxi", headerRight 
     <div className="min-h-dvh w-full bg-[#0b0b0c] flex justify-center">
       {/* Mobile-first 390x844 reference frame, max 430px centered on desktop */}
       <div className="relative flex flex-col w-full max-w-[430px] min-h-dvh bg-background text-foreground shadow-2xl border-x border-border overflow-x-hidden">
-        <header className="sticky top-0 z-20 flex items-center justify-between px-4 h-14 glass-strong border-b border-border">
+        <header className="sticky top-0 z-30 flex items-center justify-between px-4 h-14 glass-strong border-b border-border">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground text-xs font-bold tracking-tight">
-              B
-            </span>
+            <BavooLogo size={28} />
             <span className="font-semibold text-sm tracking-tight">{title}</span>
           </div>
           {headerRight}
         </header>
 
-        <main className="flex-1 flex flex-col pb-20">{children}</main>
+        <main className={`flex-1 flex flex-col ${fullBleed ? "pb-16 relative" : "pb-20"}`}>{children}</main>
 
-        <nav className="fixed bottom-0 w-full max-w-[430px] z-20 glass-strong border-t border-border px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+        <nav className="fixed bottom-0 w-full max-w-[430px] z-30 glass-strong border-t border-border px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center justify-around">
             {navItems.map((item) => {
               const Icon = item.icon;

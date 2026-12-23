@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ShieldAlert, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { BavooLogo } from "@/components/brand/BavooLogo";
 
 export function OperationsLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh w-full bg-background text-foreground">
       <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <ShieldAlert className="h-5 w-5" />
+          <BavooLogo size={28} />
           <span className="font-semibold text-sm">Bavoo Operations Console</span>
         </div>
         <Link

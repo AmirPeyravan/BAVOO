@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Phone, ShieldCheck } from "lucide-react";
+import { BavooLogo } from "@/components/brand/BavooLogo";
 import { OTPInput, type OTPStatus } from "@/components/motion/otp-input";
 import { StatefulButton, type ButtonState } from "@/components/motion/button/stateful";
 import { Button } from "@/components/motion/button";
@@ -75,9 +76,7 @@ export function LoginPage() {
       <div className="w-full max-w-[430px] min-h-dvh bg-background text-foreground shadow-2xl border-x border-border flex flex-col justify-between p-6">
         <div className="pt-8 space-y-6">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold text-lg">
-              B
-            </div>
+            <BavooLogo size={40} />
             <div>
               <h1 className="text-xl font-bold tracking-tight">Bavoo Taxi</h1>
               <p className="text-xs text-muted-foreground">Iran Ride-Hailing Platform</p>
