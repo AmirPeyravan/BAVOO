@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight, Phone, ShieldCheck } from "lucide-react";
 import { OTPInput, type OTPStatus } from "@/components/motion/otp-input";
 import { StatefulButton, type ButtonState } from "@/components/motion/button/stateful";
+import { Button } from "@/components/motion/button";
+import { Input } from "@/components/motion/input";
 import { toast } from "@/components/motion/animated-toast-stack";
 import { apiFetch, setTokens } from "@/services/api";
 import { useAuth } from "@/stores/authStore";
@@ -69,16 +71,16 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-dvh w-full bg-neutral-100 flex justify-center">
-      <div className="w-full max-w-[430px] min-h-dvh bg-background text-foreground shadow-xl border-x border-border flex flex-col justify-between p-6">
+    <div className="min-h-dvh w-full bg-[#0b0b0c] flex justify-center">
+      <div className="w-full max-w-[430px] min-h-dvh bg-background text-foreground shadow-2xl border-x border-border flex flex-col justify-between p-6">
         <div className="pt-8 space-y-6">
-          <div className="flex items-center gap-2.5">
-            <div className="h-10 w-10 rounded-xl bg-foreground text-background flex items-center justify-center font-bold text-lg">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold text-lg">
               B
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight">Bavoo Taxi</h1>
-              <p className="text-xs text-muted-foreground">Fast, reliable city rides</p>
+              <p className="text-xs text-muted-foreground">Iran Ride-Hailing Platform</p>
             </div>
           </div>
 
@@ -91,22 +93,17 @@ export function LoginPage() {
                 </p>
               </div>
 
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">Phone number (E.164)</span>
-                <div className="relative">
-                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+15550101001"
-                    className="w-full h-12 pl-10 pr-4 rounded-xl border border-border-strong bg-card text-sm focus:outline-none focus:ring-2 focus:ring-foreground/20"
-                  />
-                </div>
-              </label>
+              <Input
+                label="Phone number (E.164)"
+                type="tel"
+                value={phone}
+                onChange={setPhone}
+                placeholder="+989120000000"
+                leftIcon={<Phone className="h-4 w-4" />}
+              />
 
               <StatefulButton
-                className="w-full h-12 rounded-xl"
+                className="w-full h-11 rounded-xl"
                 state={btnState}
                 icon={<ArrowRight className="h-4 w-4" />}
                 onClick={() => requestOtp()}
@@ -114,27 +111,27 @@ export function LoginPage() {
                 Continue
               </StatefulButton>
 
-              <div className="pt-4 border-t border-border space-y-2">
+              <div className="pt-4 border-t border-border space-y-2.5">
                 <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
                   Local Dev Quick Accounts
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    className="h-auto py-2.5 px-3 flex-col items-start rounded-xl"
                     onClick={() => requestOtp("+15550101001")}
-                    className="px-3 py-2 rounded-lg border border-border bg-card text-xs font-medium hover:bg-neutral-100 transition-colors text-left"
                   >
-                    Passenger
-                    <span className="block text-[10px] text-muted-foreground">+15550101001</span>
-                  </button>
-                  <button
-                    type="button"
+                    <span className="text-xs font-semibold">Passenger</span>
+                    <span className="text-[10px] text-muted-foreground">+15550101001</span>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    className="h-auto py-2.5 px-3 flex-col items-start rounded-xl"
                     onClick={() => requestOtp("+15550109999")}
-                    className="px-3 py-2 rounded-lg border border-border bg-card text-xs font-medium hover:bg-neutral-100 transition-colors text-left"
                   >
-                    Demo Driver
-                    <span className="block text-[10px] text-muted-foreground">+15550109999</span>
-                  </button>
+                    <span className="text-xs font-semibold">Demo Driver</span>
+                    <span className="text-[10px] text-muted-foreground">+15550109999</span>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -148,7 +145,7 @@ export function LoginPage() {
               </div>
 
               {devOtp && (
-                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs">
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-warning/10 border border-warning/20 text-xs text-warning">
                   <span>
                     Dev OTP: <strong className="font-mono">{devOtp}</strong>
                   </span>
@@ -179,7 +176,7 @@ export function LoginPage() {
               </div>
 
               <StatefulButton
-                className="w-full h-12 rounded-xl"
+                className="w-full h-11 rounded-xl"
                 state={btnState}
                 onClick={() => verifyOtp(otp)}
               >

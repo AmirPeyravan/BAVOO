@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { MapPin, Power, CheckCircle2, X } from "lucide-react";
+import { MapPin, CheckCircle2, X } from "lucide-react";
 import { MobileShell } from "@/layouts/MobileShell";
 import { SlideActionButton } from "@/components/motion/slide-action-button";
 import { StatefulButton } from "@/components/motion/button/stateful";
+import { Input } from "@/components/motion/input";
+import { Switch } from "@/components/motion/switch";
 import { toast } from "@/components/motion/animated-toast-stack";
 import { apiFetch, formatMoney, setTokens } from "@/services/api";
 import { useAuth } from "@/stores/authStore";
@@ -81,8 +83,8 @@ export function DriverHomePage() {
       apiFetch("/api/v1/locations/drivers/me/location", {
         method: "POST",
         body: JSON.stringify({
-          latitude: 37.7897,
-          longitude: -122.4014,
+          latitude: 35.7025,
+          longitude: 51.3495,
           heading: 90,
           service_type_code: driver?.vehicle?.service_type_code ?? "standard",
         }),
@@ -195,17 +197,17 @@ export function DriverHomePage() {
             <p className="text-xs text-muted-foreground">
               Submit your driver profile and vehicle details for onboarding verification.
             </p>
-            <input
+            <Input
+              label="Full Name"
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Full Name"
-              className="w-full px-3 py-2.5 rounded-xl border border-border bg-background text-sm"
+              onChange={setFullName}
+              placeholder="Alex Mercer"
             />
-            <input
+            <Input
+              label="Vehicle Plate Number"
               value={plate}
-              onChange={(e) => setPlate(e.target.value)}
-              placeholder="Vehicle Plate Number"
-              className="w-full px-3 py-2.5 rounded-xl border border-border bg-background text-sm"
+              onChange={setPlate}
+              placeholder="BAV-402"
             />
             <StatefulButton
               className="w-full h-11 rounded-xl"
@@ -240,18 +242,18 @@ export function DriverHomePage() {
               </div>
 
               {driver.onboarding_status === "APPROVED" ? (
-                <button
-                  type="button"
-                  onClick={() => toggleAvail.mutate(isOnline ? "OFFLINE" : "ONLINE_AVAILABLE")}
-                  className={`w-full h-12 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
-                    isOnline
-                      ? "bg-emerald-600 text-white"
-                      : "bg-foreground text-background"
-                  }`}
-                >
-                  <Power className="h-4 w-4" />
-                  {isOnline ? "Online & Available (Tap to go Offline)" : "Go Online"}
-                </button>
+                <div className="flex items-center justify-between pt-2 border-t border-border">
+                  <div>
+                    <p className="text-sm font-medium">{isOnline ? "Online & Available" : "Offline"}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {isOnline ? "Receiving Tehran ride offers" : "Toggle to start accepting rides"}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={isOnline}
+                    onCheckedChange={(checked) => toggleAvail.mutate(checked ? "ONLINE_AVAILABLE" : "OFFLINE")}
+                  />
+                </div>
               ) : (
                 <p className="text-xs text-amber-700 bg-amber-500/10 p-3 rounded-xl">
                   Your application is {driver.onboarding_status}. An onboarding agent must approve your profile in{" "}

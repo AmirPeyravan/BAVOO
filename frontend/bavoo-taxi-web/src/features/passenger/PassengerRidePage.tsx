@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { MapPin, Navigation, Car, Star, CreditCard, Receipt, XCircle } from "lucide-react";
+import { MapPin, Car, Star, Receipt, XCircle } from "lucide-react";
 import { MobileShell } from "@/layouts/MobileShell";
+import { IranMap } from "@/components/map/IranMap";
 import { StatefulButton, type ButtonState } from "@/components/motion/button/stateful";
+import { Button } from "@/components/motion/button";
+import { Input } from "@/components/motion/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/motion/select";
 import { Loader } from "@/components/motion/loader";
 import { BottomSheet } from "@/components/motion/bottom-sheet";
 import { toast } from "@/components/motion/animated-toast-stack";
@@ -55,19 +59,18 @@ interface DriverInfo {
 
 export function PassengerRidePage() {
   const qc = useQueryClient();
-  const [pickupAddress, setPickupAddress] = useState("Downtown Transit Hub - North Plaza");
-  const [pickupCoords, setPickupCoords] = useState({ lat: 37.79, lng: -122.4016 });
-  const [dropoffAddress, setDropoffAddress] = useState("Central International Airport - Terminal 1");
-  const [dropoffCoords, setDropoffCoords] = useState({ lat: 37.6215, lng: -122.3795 });
+  const [pickupAddress, setPickupAddress] = useState("Azadi Square - North Taxi Stand");
+  const [pickupCoords, setPickupCoords] = useState({ lat: 35.7005, lng: 51.3385 });
+  const [dropoffAddress, setDropoffAddress] = useState("Mehrabad International Airport - Terminal 1 & 2");
+  const [dropoffCoords, setDropoffCoords] = useState({ lat: 35.6901, lng: 51.3142 });
   const [selectedService, setSelectedService] = useState("standard");
-  const [paymentMethod, setPaymentMethod] = useState<"WALLET" | "CARD_SANDBOX" | "CASH">("WALLET");
+  const [paymentMethod, setPaymentMethod] = useState("WALLET");
   const [quote, setQuote] = useState<FareQuote | null>(null);
   const [activeRideId, setActiveRideId] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [quoteBtnState, setQuoteBtnState] = useState<ButtonState>("idle");
   const [bookBtnState, setBookBtnState] = useState<ButtonState>("idle");
 
-  // Ensure passenger profile exists
   useQuery({
     queryKey: ["passenger-me"],
     queryFn: () => apiFetch("/api/v1/passengers/me"),
@@ -185,69 +188,56 @@ export function PassengerRidePage() {
 
   return (
     <MobileShell mode="passenger" title="Bavoo Taxi">
-      {/* Interactive Route & Live Map Preview */}
-      <div className="relative h-48 bg-neutral-900 text-white overflow-hidden flex flex-col justify-between p-4">
-        <div
-          className="absolute inset-0 opacity-20"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 25% 35%, #22c55e 0%, transparent 45%), radial-gradient(circle at 75% 65%, #38bdf8 0%, transparent 45%)",
+      {/* Real OpenStreetMap (Iran / Tehran) */}
+      <div className="relative h-56 w-full border-b border-border overflow-hidden">
+        <IranMap
+          pickup={pickupCoords}
+          dropoff={dropoffCoords}
+          driver={driverLoc ? { lat: driverLoc.latitude, lng: driverLoc.longitude } : null}
+          onMapClick={(c) => {
+            setDropoffCoords(c);
+            setDropoffAddress(`Pinned (${c.lat.toFixed(4)}, ${c.lng.toFixed(4)})`);
+            setQuote(null);
           }}
         />
-        <div className="relative z-10 flex items-center justify-between text-xs">
-          <span className="px-2.5 py-1 rounded-full bg-white/10 backdrop-blur font-medium">
-            {activeRide ? `Status: ${activeRide.status.replaceAll("_", " ")}` : "Metro Central Zone"}
+        <div className="pointer-events-none absolute top-3 left-3 right-3 z-[400] flex items-center justify-between text-[11px]">
+          <span className="px-2.5 py-1 rounded-full glass font-medium">
+            {activeRide ? activeRide.status.replaceAll("_", " ") : "Tehran, Iran • OpenStreetMap"}
           </span>
           {driverLoc && (
-            <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[11px]">
-              Driver GPS: {driverLoc.latitude.toFixed(4)}, {driverLoc.longitude.toFixed(4)}
+            <span className="px-2.5 py-1 rounded-full glass font-mono text-success">
+              Driver Live
             </span>
           )}
-        </div>
-        <div className="relative z-10 flex items-center gap-3 text-xs text-neutral-300">
-          <Navigation className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span className="truncate">
-            {pickupAddress} → {dropoffAddress}
-          </span>
         </div>
       </div>
 
       <div className="p-4 space-y-4">
         {!activeRide || activeRide.status === "CANCELLED" ? (
           <>
-            {/* Pickup & Dropoff */}
             <div className="rounded-2xl border border-border bg-card p-3.5 space-y-3">
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-emerald-600" /> Pickup Location
-                </label>
-                <input
-                  value={pickupAddress}
-                  onChange={(e) => {
-                    setPickupAddress(e.target.value);
-                    setQuote(null);
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-rose-600" /> Drop-off Destination
-                </label>
-                <input
-                  value={dropoffAddress}
-                  onChange={(e) => {
-                    setDropoffAddress(e.target.value);
-                    setQuote(null);
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
-                />
-              </div>
+              <Input
+                label="Pickup Location"
+                value={pickupAddress}
+                onChange={(v) => {
+                  setPickupAddress(v);
+                  setQuote(null);
+                }}
+                leftIcon={<MapPin className="h-4 w-4 text-success" />}
+              />
+              <Input
+                label="Drop-off Destination (or tap map)"
+                value={dropoffAddress}
+                onChange={(v) => {
+                  setDropoffAddress(v);
+                  setQuote(null);
+                }}
+                leftIcon={<MapPin className="h-4 w-4 text-accent" />}
+              />
 
-              {/* Exact POI Entrances Quick-Pick */}
               {poisData?.pois && poisData.pois.length > 0 && (
                 <div className="pt-1">
-                  <p className="text-[11px] text-muted-foreground mb-1.5">Precise Airport &amp; Transit Entrances:</p>
+                  <p className="text-[11px] text-muted-foreground mb-1.5">Tehran POIs &amp; Entrances:</p>
                   <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
                     {poisData.pois.flatMap((poi) =>
                       poi.entrances.map((ent) => (
@@ -259,9 +249,9 @@ export function PassengerRidePage() {
                             setDropoffCoords({ lat: ent.latitude, lng: ent.longitude });
                             setQuote(null);
                           }}
-                          className="shrink-0 px-2.5 py-1 rounded-full border border-border bg-background text-[11px] hover:bg-neutral-100"
+                          className="shrink-0 px-2.5 py-1 rounded-full border border-border bg-secondary text-[11px] hover:border-border-strong transition-colors"
                         >
-                          {ent.entrance_name}
+                          {poi.name.split(" ")[0]} • {ent.entrance_name}
                         </button>
                       ))
                     )}
@@ -270,9 +260,10 @@ export function PassengerRidePage() {
               )}
             </div>
 
-            {/* Service Categories */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Select Service</p>
+              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Select Service
+              </p>
               <div className="grid grid-cols-2 gap-2">
                 {(serviceTypesData?.service_types ?? []).map((st) => (
                   <button
@@ -284,7 +275,7 @@ export function PassengerRidePage() {
                     }}
                     className={`p-3 rounded-2xl border text-left transition-all ${
                       selectedService === st.code
-                        ? "border-foreground bg-foreground/5 ring-1 ring-foreground"
+                        ? "border-primary bg-primary/10"
                         : "border-border bg-card hover:border-border-strong"
                     }`}
                   >
@@ -299,29 +290,28 @@ export function PassengerRidePage() {
               </div>
             </div>
 
-            {/* Payment Method */}
-            <div className="flex items-center justify-between rounded-2xl border border-border bg-card px-3.5 py-2.5">
-              <span className="text-xs font-medium flex items-center gap-2">
-                <CreditCard className="h-4 w-4 text-muted-foreground" /> Payment
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Payment Method
               </span>
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as any)}
-                className="text-xs font-semibold bg-transparent focus:outline-none"
-              >
-                <option value="WALLET">Bavoo Taxi Wallet</option>
-                <option value="CARD_SANDBOX">Card (Sandbox)</option>
-                <option value="CASH">Cash</option>
-              </select>
+              <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Choose payment method" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="WALLET">Bavoo Taxi Wallet</SelectItem>
+                  <SelectItem value="CARD_SANDBOX">Card (Sandbox)</SelectItem>
+                  <SelectItem value="CASH">Cash</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
-            {/* Quote & Request CTA */}
             {!quote ? (
-              <StatefulButton className="w-full h-12 rounded-xl" state={quoteBtnState} onClick={getQuote}>
+              <StatefulButton className="w-full h-11 rounded-xl" state={quoteBtnState} onClick={getQuote}>
                 Get Fare Estimate
               </StatefulButton>
             ) : (
-              <div className="rounded-2xl border border-foreground/20 bg-card p-4 space-y-3">
+              <div className="rounded-2xl border border-border-strong bg-card p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-xs text-muted-foreground">Estimated Fare</p>
@@ -332,14 +322,13 @@ export function PassengerRidePage() {
                     <p>~{Math.round(quote.duration_seconds / 60)} min</p>
                   </div>
                 </div>
-                <StatefulButton className="w-full h-12 rounded-xl" state={bookBtnState} onClick={requestRide}>
+                <StatefulButton className="w-full h-11 rounded-xl" state={bookBtnState} onClick={requestRide}>
                   Confirm &amp; Request Bavoo Taxi
                 </StatefulButton>
               </div>
             )}
           </>
         ) : (
-          /* Active Ride Tracking Card */
           <div className="rounded-2xl border border-border bg-card p-4 space-y-4">
             {activeRide.status === "SEARCHING" && (
               <div className="flex flex-col items-center py-6 gap-3 text-center">
@@ -354,7 +343,7 @@ export function PassengerRidePage() {
             )}
 
             {driverInfo && (
-              <div className="flex items-center justify-between p-3 rounded-xl bg-background border border-border">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-secondary border border-border">
                 <div>
                   <p className="font-semibold text-sm">{driverInfo.full_name}</p>
                   <p className="text-xs text-muted-foreground">
@@ -364,7 +353,7 @@ export function PassengerRidePage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-1 text-xs font-semibold">
-                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                  <Star className="h-3.5 w-3.5 fill-warning text-warning" />
                   <span>{driverInfo.rating_avg.toFixed(1)}</span>
                 </div>
               </div>
@@ -374,39 +363,34 @@ export function PassengerRidePage() {
               <span className="text-muted-foreground">Fare ({activeRide.payment_method})</span>
               <span className="font-semibold text-sm">
                 {formatMoney(activeRide.final_amount_minor, activeRide.currency)} •{" "}
-                <span className="text-emerald-600">{activeRide.payment_status}</span>
+                <span className="text-success">{activeRide.payment_status}</span>
               </span>
             </div>
 
             {activeRide.status === "COMPLETED" ? (
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setReceiptOpen(true)}
-                  className="h-11 rounded-xl border border-border bg-background text-xs font-semibold flex items-center justify-center gap-1.5"
-                >
-                  <Receipt className="h-4 w-4" /> View Receipt
-                </button>
-                <button
-                  type="button"
+                <Button variant="secondary" className="h-11 rounded-xl" onClick={() => setReceiptOpen(true)}>
+                  <Receipt className="h-4 w-4 mr-1.5" /> Receipt
+                </Button>
+                <Button
+                  className="h-11 rounded-xl"
                   onClick={() => {
                     setActiveRideId(null);
                     setQuote(null);
                   }}
-                  className="h-11 rounded-xl bg-foreground text-background text-xs font-semibold"
                 >
-                  Book Another Ride
-                </button>
+                  Book Another
+                </Button>
               </div>
             ) : (
               ["REQUESTED", "SEARCHING", "DRIVER_ASSIGNED", "DRIVER_ARRIVING"].includes(activeRide.status) && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  className="w-full h-11 rounded-xl text-destructive border border-destructive/30"
                   onClick={() => cancelMutation.mutate()}
-                  className="w-full h-11 rounded-xl border border-rose-500/30 text-rose-600 text-xs font-semibold flex items-center justify-center gap-1.5"
                 >
-                  <XCircle className="h-4 w-4" /> Cancel Ride
-                </button>
+                  <XCircle className="h-4 w-4 mr-1.5" /> Cancel Ride
+                </Button>
               )
             )}
           </div>
@@ -437,7 +421,7 @@ export function PassengerRidePage() {
             </div>
             <div className="flex justify-between text-xs">
               <span className="text-muted-foreground">Payment Status</span>
-              <span className="font-semibold text-emerald-600">{activeRide.payment_status}</span>
+              <span className="font-semibold text-success">{activeRide.payment_status}</span>
             </div>
           </div>
         )}

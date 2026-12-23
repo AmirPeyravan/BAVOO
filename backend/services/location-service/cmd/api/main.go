@@ -173,8 +173,7 @@ func main() {
 	// List POIs & exact entrances
 	mux.HandleFunc("GET /api/v1/locations/pois", func(w http.ResponseWriter, r *http.Request) {
 		rows, err := pool.Query(r.Context(), `
-			SELECT pp.id, pp.name, pp.category, pp.address,
-			       ST_Y(pp.location::geometry) AS lat, ST_X(pp.location::geometry) AS lng
+			SELECT pp.id, pp.name, pp.category, pp.address, pp.latitude, pp.longitude
 			FROM pickup_points pp
 			ORDER BY pp.name ASC
 		`)
@@ -191,7 +190,7 @@ func main() {
 				continue
 			}
 			eRows, _ := pool.Query(r.Context(), `
-				SELECT id, entrance_name, ST_Y(location::geometry), ST_X(location::geometry)
+				SELECT id, entrance_name, latitude, longitude
 				FROM poi_entrances WHERE pickup_point_id = $1
 			`, pid)
 			var entrances []map[string]any
@@ -255,31 +254,41 @@ func seedLocations(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	areaID := id.NewV7()
 	_, _ = pool.Exec(ctx, `
-		INSERT INTO service_areas (id, code, name, boundary)
-		VALUES ($1, 'metro_central', 'Metro Central', ST_GeogFromText('POLYGON((-122.52 37.70, -122.35 37.70, -122.35 37.82, -122.52 37.82, -122.52 37.70))'))
+		INSERT INTO service_areas (id, code, name, boundary_geojson)
+		VALUES ($1, 'tehran_metro', 'Tehran Metro', '{"type":"Polygon","coordinates":[[[51.10,35.55],[51.60,35.55],[51.60,35.85],[51.10,35.85],[51.10,35.55]]]}'::jsonb)
 		ON CONFLICT (code) DO NOTHING
 	`, areaID)
 
 	airportID := id.NewV7()
 	_, _ = pool.Exec(ctx, `
-		INSERT INTO pickup_points (id, name, category, address, location)
-		VALUES ($1, 'Central International Airport', 'airport', '100 Airport Blvd', ST_GeogFromText('POINT(-122.3790 37.6213)'))
+		INSERT INTO pickup_points (id, name, category, address, latitude, longitude)
+		VALUES ($1, 'Mehrabad International Airport', 'airport', 'Meraj Blvd, Tehran', 35.6892, 51.3134)
 	`, airportID)
 	_, _ = pool.Exec(ctx, `
-		INSERT INTO poi_entrances (id, pickup_point_id, entrance_name, location)
+		INSERT INTO poi_entrances (id, pickup_point_id, entrance_name, latitude, longitude)
 		VALUES
-			($1, $2, 'Terminal 1 - Arrivals Door A', ST_GeogFromText('POINT(-122.3795 37.6215)')),
-			($3, $2, 'Terminal 2 - Rideshare Zone', ST_GeogFromText('POINT(-122.3782 37.6209)'))
+			($1, $2, 'Terminal 1 & 2 - Arrivals', 35.6901, 51.3142),
+			($3, $2, 'Terminal 4 - Departures Gate', 35.6884, 51.3118)
 	`, id.NewV7(), airportID, id.NewV7())
 
 	stationID := id.NewV7()
 	_, _ = pool.Exec(ctx, `
-		INSERT INTO pickup_points (id, name, category, address, location)
-		VALUES ($1, 'Downtown Transit Hub', 'transit', '450 Market St', ST_GeogFromText('POINT(-122.4014 37.7897)'))
+		INSERT INTO pickup_points (id, name, category, address, latitude, longitude)
+		VALUES ($1, 'Azadi Square', 'landmark', 'Azadi Sq, Tehran', 35.6997, 51.3380)
 	`, stationID)
 	_, _ = pool.Exec(ctx, `
-		INSERT INTO poi_entrances (id, pickup_point_id, entrance_name, location)
-		VALUES ($1, $2, 'North Plaza Entrance', ST_GeogFromText('POINT(-122.4016 37.7900)'))
+		INSERT INTO poi_entrances (id, pickup_point_id, entrance_name, latitude, longitude)
+		VALUES ($1, $2, 'North Taxi Stand', 35.7005, 51.3385)
 	`, id.NewV7(), stationID)
+
+	valiasrID := id.NewV7()
+	_, _ = pool.Exec(ctx, `
+		INSERT INTO pickup_points (id, name, category, address, latitude, longitude)
+		VALUES ($1, 'Valiasr Square', 'transit', 'Valiasr St, Tehran', 35.7117, 51.4070)
+	`, valiasrID)
+	_, _ = pool.Exec(ctx, `
+		INSERT INTO poi_entrances (id, pickup_point_id, entrance_name, latitude, longitude)
+		VALUES ($1, $2, 'Metro Exit B', 35.7121, 51.4074)
+	`, id.NewV7(), valiasrID)
 	return nil
 }

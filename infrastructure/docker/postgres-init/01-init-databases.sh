@@ -37,4 +37,4 @@ for db in identity_db passenger_db driver_db ride_db dispatch_db location_db pri
   psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$db" -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;"
 done
 
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "location_db" -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+psql -v ON_ERROR_STOP=0 --username "$POSTGRES_USER" --dbname "location_db" -c "CREATE EXTENSION IF NOT EXISTS postgis;" || true

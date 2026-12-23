@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { MobileShell } from "@/layouts/MobileShell";
-import { StatefulButton } from "@/components/motion/button/stateful";
+import { WalletCard } from "@/components/motion/wallet-card";
 import { toast } from "@/components/motion/animated-toast-stack";
 import { apiFetch, formatMoney } from "@/services/api";
 
@@ -34,28 +34,28 @@ export function PassengerWalletPage() {
 
   return (
     <MobileShell mode="passenger" title="Taxi Wallet">
-      <div className="p-4 space-y-4">
-        <div className="rounded-2xl bg-neutral-900 text-white p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-neutral-400">Bavoo Taxi Balance</span>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Internal Wallet</span>
-          </div>
-          <p className="text-3xl font-bold tracking-tight">
-            {formatMoney(data?.balance_minor ?? 0, data?.currency ?? "USD")}
-          </p>
-          <StatefulButton
-            variant="secondary"
-            className="w-full h-10 rounded-xl"
-            state={topup.isPending ? "loading" : "idle"}
-            icon={<Plus className="h-4 w-4" />}
-            onClick={() => topup.mutate()}
-          >
-            Add $25.00 (Sandbox)
-          </StatefulButton>
-        </div>
+      <div className="p-4 space-y-5">
+        <WalletCard
+          accounts={[
+            {
+              id: "taxi-wallet",
+              name: "Bavoo Taxi Wallet",
+              address: data?.wallet_id ? `${data.wallet_id.slice(0, 12)}…` : "initializing",
+            },
+          ]}
+          balance={(data?.balance_minor ?? 0) / 100}
+          balancePrefix="$"
+          onDeposit={() => topup.mutate()}
+          labels={{
+            send: "Pay Ride",
+            deposit: "Top Up $25",
+            swap: "History",
+            buy: "Add Card",
+          }}
+        />
 
         <div className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Ledger History</h3>
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Ledger History</h3>
           {(data?.entries ?? []).length === 0 ? (
             <p className="text-xs text-muted-foreground py-6 text-center">No wallet transactions yet.</p>
           ) : (
@@ -67,13 +67,13 @@ export function PassengerWalletPage() {
                 >
                   <div className="flex items-center gap-2.5">
                     {e.direction === "CREDIT" ? (
-                      <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
+                      <ArrowDownLeft className="h-4 w-4 text-success" />
                     ) : (
-                      <ArrowUpRight className="h-4 w-4 text-rose-600" />
+                      <ArrowUpRight className="h-4 w-4 text-destructive" />
                     )}
                     <span className="text-xs font-medium">{e.description}</span>
                   </div>
-                  <span className={`font-semibold text-xs ${e.direction === "CREDIT" ? "text-emerald-600" : ""}`}>
+                  <span className={`font-semibold text-xs ${e.direction === "CREDIT" ? "text-success" : ""}`}>
                     {e.direction === "CREDIT" ? "+" : "-"}
                     {formatMoney(e.amount_minor, e.currency)}
                   </span>
