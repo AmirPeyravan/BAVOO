@@ -100,6 +100,7 @@ func main() {
 			PickupLng       float64 `json:"pickup_lng"`
 			DropoffLat      float64 `json:"dropoff_lat"`
 			DropoffLng      float64 `json:"dropoff_lng"`
+			PromoCode       string  `json:"promo_code"`
 		}
 		if err := httpx.DecodeJSON(r, &req); err != nil || req.ServiceTypeCode == "" {
 			httpx.WriteError(w, http.StatusBadRequest, "invalid_request", "service_type_code and coordinates required")
@@ -121,6 +122,25 @@ func main() {
 
 		distMeters, durSeconds := fetchRouteEstimate(r.Context(), httpClient, locationURL, req.PickupLat, req.PickupLng, req.DropoffLat, req.DropoffLng)
 		totalMinor, items := domain.CalculateFare(rule, distMeters, durSeconds)
+		if req.PromoCode != "" {
+			var dType string
+			var dVal int64
+			err := pool.QueryRow(r.Context(), `
+				SELECT discount_type, discount_value FROM promo_codes
+				WHERE UPPER(code) = UPPER($1) AND valid_until > NOW()
+			`, req.PromoCode).Scan(&dType, &dVal)
+			if err == nil {
+				var disc int64
+				totalMinor, disc = domain.ApplyPromo(totalMinor, dType, dVal)
+				if disc > 0 {
+					items = append(items, domain.QuoteItem{
+						Code:        "PROMO_" + req.PromoCode,
+						Label:       "Promo discount (" + req.PromoCode + ")",
+						AmountMinor: -disc,
+					})
+				}
+			}
+		}
 
 		snapshotBytes, _ := json.Marshal(rule)
 		quoteID := id.NewV7()
@@ -248,5 +268,10 @@ func seedPricing(ctx context.Context, pool *pgxpool.Pool) error {
 			VALUES ($1, $2, 'USD', $3, $4, $5, $6, $7)
 		`, id.NewV7(), stID, t.base, t.km, t.mn, t.minF, t.fee)
 	}
+	_, _ = pool.Exec(ctx, `
+		INSERT INTO promo_codes (id, code, discount_type, discount_value, valid_until)
+		VALUES ($1, 'BAVOO20', 'PERCENT', 20, NOW() + INTERVAL '365 days')
+		ON CONFLICT (code) DO NOTHING
+	`, id.NewV7())
 	return nil
 }

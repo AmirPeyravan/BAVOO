@@ -123,6 +123,27 @@ func main() {
 		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": iid.String(), "status": "OPEN"})
 	})))
 
+	mux.Handle("GET /api/v1/operations/safety-incidents", authMW(auth.RequirePermission("safety:manage", func(w http.ResponseWriter, r *http.Request) {
+		rows, err := pool.Query(r.Context(), `SELECT id, reporter_account_id, severity, status, summary, created_at FROM safety_incidents ORDER BY created_at DESC LIMIT 50`)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "query failed")
+			return
+		}
+		defer rows.Close()
+		var list []map[string]any
+		for rows.Next() {
+			var iid, rep, sev, st, sum string
+			var cr any
+			if err := rows.Scan(&iid, &rep, &sev, &st, &sum, &cr); err == nil {
+				list = append(list, map[string]any{"id": iid, "reporter_account_id": rep, "severity": sev, "status": st, "summary": sum, "created_at": cr})
+			}
+		}
+		if list == nil {
+			list = []map[string]any{}
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"incidents": list})
+	})))
+
 	mux.Handle("GET /api/v1/operations/audit-logs", authMW(auth.RequirePermission("audit:read", func(w http.ResponseWriter, r *http.Request) {
 		rows, err := pool.Query(r.Context(), `SELECT id, actor_account_id, actor_role, action, target_type, created_at FROM admin_audit_logs ORDER BY created_at DESC LIMIT 50`)
 		if err != nil {

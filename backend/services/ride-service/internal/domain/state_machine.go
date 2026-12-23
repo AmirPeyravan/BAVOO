@@ -33,3 +33,14 @@ func CanTransition(from, to string) bool {
 	}
 	return slices.Contains(next, to)
 }
+
+func CanRate(status string) bool {
+	return status == StatusCompleted
+}
+
+func CanModifyDestination(status string) bool {
+	return status == StatusDriverAssigned ||
+		status == StatusDriverArriving ||
+		status == StatusDriverArrived ||
+		status == StatusInProgress
+}

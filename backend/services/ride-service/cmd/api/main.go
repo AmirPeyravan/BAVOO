@@ -326,6 +326,115 @@ func main() {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": rid, "status": req.Status})
 	})))
 
+	// Submit post-ride rating & feedback
+	mux.Handle("POST /api/v1/rides/{id}/feedback", authMW(auth.RequirePermission("ride:rate_own", func(w http.ResponseWriter, r *http.Request) {
+		rid := r.PathValue("id")
+		claims, _ := auth.ClaimsFromContext(r.Context())
+		var req struct {
+			Rating  int    `json:"rating"`
+			Comment string `json:"comment"`
+		}
+		if err := httpx.DecodeJSON(r, &req); err != nil || req.Rating < 1 || req.Rating > 5 {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_request", "rating between 1 and 5 required")
+			return
+		}
+		var paxID, status string
+		if err := pool.QueryRow(r.Context(), `SELECT passenger_account_id, status FROM rides WHERE id = $1`, rid).Scan(&paxID, &status); err != nil {
+			httpx.WriteError(w, http.StatusNotFound, "not_found", "ride not found")
+			return
+		}
+		if paxID != claims.Subject {
+			httpx.WriteError(w, http.StatusForbidden, "forbidden", "not authorized")
+			return
+		}
+		if !domain.CanRate(status) {
+			httpx.WriteError(w, http.StatusConflict, "invalid_state", "can only rate completed rides")
+			return
+		}
+		_, err := pool.Exec(r.Context(), `
+			INSERT INTO ride_feedback (id, ride_id, rater_account_id, rating, comment)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (ride_id, rater_account_id) DO UPDATE SET rating = EXCLUDED.rating, comment = EXCLUDED.comment
+		`, id.NewV7(), rid, claims.Subject, req.Rating, req.Comment)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "feedback failed")
+			return
+		}
+		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"rated": true, "rating": req.Rating})
+	})))
+
+	// Add intermediate stop
+	mux.Handle("POST /api/v1/rides/{id}/stops", authMW(auth.RequirePermission("ride:request", func(w http.ResponseWriter, r *http.Request) {
+		rid := r.PathValue("id")
+		claims, _ := auth.ClaimsFromContext(r.Context())
+		var req struct {
+			Address string  `json:"address"`
+			Lat     float64 `json:"lat"`
+			Lng     float64 `json:"lng"`
+		}
+		if err := httpx.DecodeJSON(r, &req); err != nil || req.Address == "" {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_request", "address required")
+			return
+		}
+		var paxID, status string
+		if err := pool.QueryRow(r.Context(), `SELECT passenger_account_id, status FROM rides WHERE id = $1`, rid).Scan(&paxID, &status); err != nil {
+			httpx.WriteError(w, http.StatusNotFound, "not_found", "ride not found")
+			return
+		}
+		if paxID != claims.Subject {
+			httpx.WriteError(w, http.StatusForbidden, "forbidden", "not authorized")
+			return
+		}
+		var nextSeq int
+		_ = pool.QueryRow(r.Context(), `SELECT COALESCE(MAX(sequence_no), 0) + 1 FROM ride_stops WHERE ride_id = $1`, rid).Scan(&nextSeq)
+		sid := id.NewV7()
+		_, err := pool.Exec(r.Context(), `
+			INSERT INTO ride_stops (id, ride_id, sequence_no, lat, lng, address)
+			VALUES ($1, $2, $3, $4, $5, $6)
+		`, sid, rid, nextSeq, req.Lat, req.Lng, req.Address)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "insert stop failed")
+			return
+		}
+		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": sid.String(), "sequence_no": nextSeq})
+	})))
+
+	// Modify destination
+	mux.Handle("PATCH /api/v1/rides/{id}/destination", authMW(auth.RequirePermission("ride:request", func(w http.ResponseWriter, r *http.Request) {
+		rid := r.PathValue("id")
+		claims, _ := auth.ClaimsFromContext(r.Context())
+		var req struct {
+			DropoffAddress string  `json:"dropoff_address"`
+			DropoffLat     float64 `json:"dropoff_lat"`
+			DropoffLng     float64 `json:"dropoff_lng"`
+		}
+		if err := httpx.DecodeJSON(r, &req); err != nil || req.DropoffAddress == "" {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_request", "dropoff_address required")
+			return
+		}
+		var paxID, status string
+		if err := pool.QueryRow(r.Context(), `SELECT passenger_account_id, status FROM rides WHERE id = $1`, rid).Scan(&paxID, &status); err != nil {
+			httpx.WriteError(w, http.StatusNotFound, "not_found", "ride not found")
+			return
+		}
+		if paxID != claims.Subject {
+			httpx.WriteError(w, http.StatusForbidden, "forbidden", "not authorized")
+			return
+		}
+		if !domain.CanModifyDestination(status) {
+			httpx.WriteError(w, http.StatusConflict, "invalid_state", "destination cannot be changed in current state")
+			return
+		}
+		_, err := pool.Exec(r.Context(), `
+			UPDATE rides SET dropoff_address = $1, dropoff_lat = $2, dropoff_lng = $3, updated_at = NOW() WHERE id = $4
+		`, req.DropoffAddress, req.DropoffLat, req.DropoffLng, rid)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "update failed")
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"updated": true, "dropoff_address": req.DropoffAddress})
+	})))
+
 	port := config.EnvString("PORT", "8084")
 	handler := httpx.RecoverMiddleware(log)(httpx.RequestIDMiddleware(log)(mux))
 	if err := httpx.ServeWithGracefulShutdown(":"+port, handler, log); err != nil {

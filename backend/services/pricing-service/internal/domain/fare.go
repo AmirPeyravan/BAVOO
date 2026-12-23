@@ -35,3 +35,25 @@ func CalculateFare(rule FareRule, distanceMeters, durationSeconds int) (int64, [
 	}
 	return subtotal, items
 }
+
+// ApplyPromo applies a PERCENT or FIXED discount in integer minor units, floored at 0.
+func ApplyPromo(totalMinor int64, discountType string, discountValue int64) (finalMinor int64, discountMinor int64) {
+	if totalMinor <= 0 || discountValue <= 0 {
+		return totalMinor, 0
+	}
+	switch discountType {
+	case "PERCENT":
+		if discountValue > 100 {
+			discountValue = 100
+		}
+		discountMinor = (totalMinor * discountValue) / 100
+	case "FIXED":
+		discountMinor = discountValue
+		if discountMinor > totalMinor {
+			discountMinor = totalMinor
+		}
+	default:
+		return totalMinor, 0
+	}
+	return totalMinor - discountMinor, discountMinor
+}

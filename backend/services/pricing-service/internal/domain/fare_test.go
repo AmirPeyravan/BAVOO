@@ -16,15 +16,46 @@ func TestCalculateFare(t *testing.T) {
 		ServiceFeeMinor:  100,
 	}
 
-	// Short trip hits minimum fare
-	totalShort, _ := domain.CalculateFare(rule, 500, 60)
-	if totalShort != 700 {
-		t.Fatalf("expected minimum fare 700, got %d", totalShort)
+	tests := []struct {
+		name     string
+		distM    int
+		durS     int
+		wantAmt  int64
+	}{
+		{"minimum_fare_floor", 500, 60, 700},
+		{"standard_10km_20min", 10000, 1200, 2500},
 	}
 
-	// 10 km, 20 min = 300 + 1500 + 600 + 100 = 2500
-	totalLong, _ := domain.CalculateFare(rule, 10000, 1200)
-	if totalLong != 2500 {
-		t.Fatalf("expected 2500, got %d", totalLong)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := domain.CalculateFare(rule, tc.distM, tc.durS)
+			if got != tc.wantAmt {
+				t.Fatalf("got %d, want %d", got, tc.wantAmt)
+			}
+		})
+	}
+}
+
+func TestApplyPromo(t *testing.T) {
+	tests := []struct {
+		name     string
+		total    int64
+		dType    string
+		dVal     int64
+		wantFin  int64
+		wantDisc int64
+	}{
+		{"percent_20", 2500, "PERCENT", 20, 2000, 500},
+		{"fixed_400", 2500, "FIXED", 400, 2100, 400},
+		{"fixed_exceeds_total", 500, "FIXED", 900, 0, 500},
+		{"unknown_type", 1000, "INVALID", 10, 1000, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fin, disc := domain.ApplyPromo(tc.total, tc.dType, tc.dVal)
+			if fin != tc.wantFin || disc != tc.wantDisc {
+				t.Fatalf("got (%d, %d), want (%d, %d)", fin, disc, tc.wantFin, tc.wantDisc)
+			}
+		})
 	}
 }

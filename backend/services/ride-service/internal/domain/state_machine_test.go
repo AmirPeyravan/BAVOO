@@ -7,19 +7,32 @@ import (
 )
 
 func TestRideStateMachine(t *testing.T) {
-	if !domain.CanTransition(domain.StatusSearching, domain.StatusDriverAssigned) {
-		t.Fatal("expected SEARCHING -> DRIVER_ASSIGNED to be valid")
+	tests := []struct {
+		name string
+		from string
+		to   string
+		want bool
+	}{
+		{"searching_to_assigned", domain.StatusSearching, domain.StatusDriverAssigned, true},
+		{"arrived_to_in_progress", domain.StatusDriverArrived, domain.StatusInProgress, true},
+		{"in_progress_to_completed", domain.StatusInProgress, domain.StatusCompleted, true},
+		{"completed_is_terminal", domain.StatusCompleted, domain.StatusCancelled, false},
+		{"searching_cannot_skip_to_completed", domain.StatusSearching, domain.StatusCompleted, false},
 	}
-	if !domain.CanTransition(domain.StatusDriverArrived, domain.StatusInProgress) {
-		t.Fatal("expected DRIVER_ARRIVED -> IN_PROGRESS to be valid")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := domain.CanTransition(tc.from, tc.to); got != tc.want {
+				t.Fatalf("CanTransition(%s, %s) = %v, want %v", tc.from, tc.to, got, tc.want)
+			}
+		})
 	}
-	if !domain.CanTransition(domain.StatusInProgress, domain.StatusCompleted) {
-		t.Fatal("expected IN_PROGRESS -> COMPLETED to be valid")
+}
+
+func TestRideCapabilities(t *testing.T) {
+	if !domain.CanRate(domain.StatusCompleted) || domain.CanRate(domain.StatusInProgress) {
+		t.Fatal("rating must only be allowed on COMPLETED rides")
 	}
-	if domain.CanTransition(domain.StatusCompleted, domain.StatusCancelled) {
-		t.Fatal("COMPLETED must be terminal")
-	}
-	if domain.CanTransition(domain.StatusSearching, domain.StatusCompleted) {
-		t.Fatal("cannot jump directly from SEARCHING to COMPLETED")
+	if !domain.CanModifyDestination(domain.StatusInProgress) || domain.CanModifyDestination(domain.StatusCompleted) {
+		t.Fatal("destination modification allowed only on active assigned/in-progress rides")
 	}
 }

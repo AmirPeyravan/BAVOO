@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { MapPin, Car, Star, Receipt, XCircle } from "lucide-react";
+import { MapPin, Car, Star, Receipt, XCircle, ShieldAlert, Tag } from "lucide-react";
 import { MobileShell } from "@/layouts/MobileShell";
 import { IranMap } from "@/components/map/IranMap";
 import { StatefulButton, type ButtonState } from "@/components/motion/button/stateful";
@@ -65,9 +65,14 @@ export function PassengerRidePage() {
   const [dropoffCoords, setDropoffCoords] = useState({ lat: 35.6901, lng: 51.3142 });
   const [selectedService, setSelectedService] = useState("standard");
   const [paymentMethod, setPaymentMethod] = useState("WALLET");
+  const [promoCode, setPromoCode] = useState("");
   const [quote, setQuote] = useState<FareQuote | null>(null);
   const [activeRideId, setActiveRideId] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [sosOpen, setSosOpen] = useState(false);
+  const [sosSummary, setSosSummary] = useState("Emergency assistance needed on active ride");
+  const [rating, setRating] = useState(5);
+  const [rated, setRated] = useState(false);
   const [quoteBtnState, setQuoteBtnState] = useState<ButtonState>("idle");
   const [bookBtnState, setBookBtnState] = useState<ButtonState>("idle");
 
@@ -136,6 +141,7 @@ export function PassengerRidePage() {
           pickup_lng: pickupCoords.lng,
           dropoff_lat: dropoffCoords.lat,
           dropoff_lng: dropoffCoords.lng,
+          promo_code: promoCode.trim(),
         }),
       });
       setQuote(res);
@@ -186,8 +192,47 @@ export function PassengerRidePage() {
     },
   });
 
+  const rateMutation = useMutation({
+    mutationFn: (stars: number) =>
+      apiFetch(`/api/v1/rides/${activeRideId}/feedback`, {
+        method: "POST",
+        body: JSON.stringify({ rating: stars, comment: "Rated in Bavoo Taxi app" }),
+      }),
+    onSuccess: () => {
+      setRated(true);
+      toast.success("Thank you for your rating");
+    },
+  });
+
+  const sosMutation = useMutation({
+    mutationFn: () =>
+      apiFetch("/api/v1/operations/safety-incidents", {
+        method: "POST",
+        body: JSON.stringify({ ride_id: activeRideId, severity: "CRITICAL", summary: sosSummary }),
+      }),
+    onSuccess: () => {
+      setSosOpen(false);
+      toast.success("Safety alert sent to Bavoo Safety Team");
+    },
+  });
+
   return (
-    <MobileShell mode="passenger" title="Bavoo Taxi">
+    <MobileShell
+      mode="passenger"
+      title="Bavoo Taxi"
+      headerRight={
+        activeRide && activeRide.status !== "COMPLETED" && activeRide.status !== "CANCELLED" ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="text-destructive border border-destructive/30"
+            onClick={() => setSosOpen(true)}
+          >
+            <ShieldAlert className="h-3.5 w-3.5 mr-1" /> SOS
+          </Button>
+        ) : undefined
+      }
+    >
       {/* Real OpenStreetMap (Iran / Tehran) */}
       <div className="relative h-56 w-full border-b border-border overflow-hidden">
         <IranMap
@@ -306,6 +351,17 @@ export function PassengerRidePage() {
               </Select>
             </div>
 
+            <Input
+              label="Promo Code (Optional — try BAVOO20)"
+              value={promoCode}
+              onChange={(v) => {
+                setPromoCode(v);
+                setQuote(null);
+              }}
+              placeholder="BAVOO20"
+              leftIcon={<Tag className="h-4 w-4 text-muted-foreground" />}
+            />
+
             {!quote ? (
               <StatefulButton className="w-full h-11 rounded-xl" state={quoteBtnState} onClick={getQuote}>
                 Get Fare Estimate
@@ -368,19 +424,44 @@ export function PassengerRidePage() {
             </div>
 
             {activeRide.status === "COMPLETED" ? (
-              <div className="grid grid-cols-2 gap-2">
-                <Button variant="secondary" className="h-11 rounded-xl" onClick={() => setReceiptOpen(true)}>
-                  <Receipt className="h-4 w-4 mr-1.5" /> Receipt
-                </Button>
-                <Button
-                  className="h-11 rounded-xl"
-                  onClick={() => {
-                    setActiveRideId(null);
-                    setQuote(null);
-                  }}
-                >
-                  Book Another
-                </Button>
+              <div className="space-y-3">
+                {!rated && (
+                  <div className="p-3 rounded-xl bg-secondary border border-border flex items-center justify-between">
+                    <span className="text-xs font-medium">Rate your driver</span>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => {
+                            setRating(s);
+                            rateMutation.mutate(s);
+                          }}
+                          className="p-1"
+                        >
+                          <Star
+                            className={`h-4 w-4 ${s <= rating ? "fill-warning text-warning" : "text-muted-foreground"}`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="secondary" className="h-11 rounded-xl" onClick={() => setReceiptOpen(true)}>
+                    <Receipt className="h-4 w-4 mr-1.5" /> Receipt
+                  </Button>
+                  <Button
+                    className="h-11 rounded-xl"
+                    onClick={() => {
+                      setActiveRideId(null);
+                      setQuote(null);
+                      setRated(false);
+                    }}
+                  >
+                    Book Another
+                  </Button>
+                </div>
               </div>
             ) : (
               ["REQUESTED", "SEARCHING", "DRIVER_ASSIGNED", "DRIVER_ARRIVING"].includes(activeRide.status) && (
@@ -425,6 +506,24 @@ export function PassengerRidePage() {
             </div>
           </div>
         )}
+      </BottomSheet>
+
+      <BottomSheet
+        open={sosOpen}
+        onOpenChange={setSosOpen}
+        title="Emergency SOS"
+        description="Alert Bavoo Safety Operations immediately"
+      >
+        <div className="p-4 space-y-3">
+          <Input label="Incident Summary" value={sosSummary} onChange={setSosSummary} />
+          <StatefulButton
+            className="w-full h-11 rounded-xl"
+            state={sosMutation.isPending ? "loading" : "idle"}
+            onClick={() => sosMutation.mutate()}
+          >
+            Send Emergency Alert
+          </StatefulButton>
+        </div>
       </BottomSheet>
     </MobileShell>
   );
