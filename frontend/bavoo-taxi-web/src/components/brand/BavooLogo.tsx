@@ -10,16 +10,22 @@ export function BavooLogo({ size = 28, showWordmark = false }: { size?: number; 
         aria-label="Bavoo Taxi"
         className="shrink-0"
       >
-        <rect width="36" height="36" rx="10" fill="#1C1C1C" stroke="rgba(255,255,255,0.14)" strokeWidth="1.2" />
-        {/* Stylized route pin / forward motion B */}
+        <rect width="36" height="36" rx="10" fill="#18181B" stroke="rgba(255,255,255,0.14)" strokeWidth="1.2" />
+        {/* Dual forward-motion route chevrons + origin/destination beacon */}
         <path
-          d="M11 10H19.5C22.5376 10 25 12.2386 25 15C25 16.75 24.02 18.29 22.55 19.15C24.33 19.93 25.5 21.62 25.5 23.6C25.5 26.58 23.04 29 20 29H11V10Z"
+          d="M9 24.5C9 17.5 14 12.5 21 12.5H26"
           stroke="#F5F5F5"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
+          strokeWidth="2.4"
+          strokeLinecap="round"
         />
-        <path d="M11 19H20.5" stroke="#F5F5F5" strokeWidth="2.2" strokeLinecap="round" />
-        <circle cx="25.5" cy="10.5" r="2.5" fill="#4ADE80" />
+        <path
+          d="M15 24.5C15 20.5 17.5 18 21.5 18H26"
+          stroke="rgba(245,245,245,0.45)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+        <circle cx="26" cy="12.5" r="2.75" fill="#4ADE80" />
+        <circle cx="9" cy="24.5" r="2" fill="#F5F5F5" />
       </svg>
       {showWordmark && (
         <span className="font-semibold text-sm tracking-tight text-foreground">
