@@ -435,6 +435,78 @@ func main() {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"updated": true, "dropoff_address": req.DropoffAddress})
 	})))
 
+	// In-app ride chat: list messages
+	mux.Handle("GET /api/v1/rides/{id}/messages", authMW(auth.RequirePermission("ride:read_own", func(w http.ResponseWriter, r *http.Request) {
+		rid := r.PathValue("id")
+		claims, _ := auth.ClaimsFromContext(r.Context())
+		var paxID, drvID string
+		if err := pool.QueryRow(r.Context(), `SELECT passenger_account_id, COALESCE(driver_account_id::text, '') FROM rides WHERE id = $1`, rid).Scan(&paxID, &drvID); err != nil {
+			httpx.WriteError(w, http.StatusNotFound, "not_found", "ride not found")
+			return
+		}
+		if paxID != claims.Subject && drvID != claims.Subject {
+			httpx.WriteError(w, http.StatusForbidden, "forbidden", "not authorized")
+			return
+		}
+		rows, err := pool.Query(r.Context(), `
+			SELECT id, sender_account_id, sender_role, body, created_at
+			FROM ride_messages WHERE ride_id = $1 ORDER BY created_at ASC LIMIT 100
+		`, rid)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "query failed")
+			return
+		}
+		defer rows.Close()
+		var msgs []map[string]any
+		for rows.Next() {
+			var mid, sid, srole, body string
+			var cat any
+			if err := rows.Scan(&mid, &sid, &srole, &body, &cat); err == nil {
+				msgs = append(msgs, map[string]any{"id": mid, "sender_account_id": sid, "sender_role": srole, "body": body, "created_at": cat})
+			}
+		}
+		if msgs == nil {
+			msgs = []map[string]any{}
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"messages": msgs})
+	})))
+
+	// In-app ride chat: send message
+	mux.Handle("POST /api/v1/rides/{id}/messages", authMW(auth.RequirePermission("ride:read_own", func(w http.ResponseWriter, r *http.Request) {
+		rid := r.PathValue("id")
+		claims, _ := auth.ClaimsFromContext(r.Context())
+		var req struct {
+			Body string `json:"body"`
+		}
+		if err := httpx.DecodeJSON(r, &req); err != nil || req.Body == "" {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_request", "message body required")
+			return
+		}
+		var paxID, drvID string
+		if err := pool.QueryRow(r.Context(), `SELECT passenger_account_id, COALESCE(driver_account_id::text, '') FROM rides WHERE id = $1`, rid).Scan(&paxID, &drvID); err != nil {
+			httpx.WriteError(w, http.StatusNotFound, "not_found", "ride not found")
+			return
+		}
+		if paxID != claims.Subject && drvID != claims.Subject {
+			httpx.WriteError(w, http.StatusForbidden, "forbidden", "not authorized")
+			return
+		}
+		role := "passenger"
+		if drvID == claims.Subject {
+			role = "driver"
+		}
+		mid := id.NewV7()
+		_, err := pool.Exec(r.Context(), `
+			INSERT INTO ride_messages (id, ride_id, sender_account_id, sender_role, body)
+			VALUES ($1, $2, $3, $4, $5)
+		`, mid, rid, claims.Subject, role, req.Body)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "insert failed")
+			return
+		}
+		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": mid.String(), "sender_role": role, "body": req.Body})
+	})))
+
 	port := config.EnvString("PORT", "8084")
 	handler := httpx.RecoverMiddleware(log)(httpx.RequestIDMiddleware(log)(mux))
 	if err := httpx.ServeWithGracefulShutdown(":"+port, handler, log); err != nil {

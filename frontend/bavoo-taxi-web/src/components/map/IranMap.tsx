@@ -71,6 +71,7 @@ export function IranMap({
     routeGlow?: L.Polyline;
     routeLine?: L.Polyline;
   }>({ nearby: [] });
+  const lastRouteKeyRef = useRef<string>("");
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -84,12 +85,17 @@ export function IranMap({
       maxBoundsViscosity: 0.9,
       zoomControl: false,
       attributionControl: false,
+      zoomAnimation: true,
+      fadeAnimation: true,
     });
 
-    // Grayscale dark OSM tiles — zero API key required, clean muted streets
+    // Grayscale dark OSM tiles with large keepBuffer so zooming never flickers/reloads
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       className: "bavoo-dark-osm-tiles",
       maxZoom: 19,
+      keepBuffer: 8,
+      updateWhenZooming: false,
+      updateWhenIdle: false,
     }).addTo(map);
 
     map.on("moveend", () => {
@@ -214,9 +220,13 @@ export function IranMap({
         layersRef.current.driver = L.marker([driver.lat, driver.lng], { icon: driverIcon }).addTo(map);
       }
 
-      const bounds = L.latLngBounds(coords);
-      if (driver) bounds.extend([driver.lat, driver.lng]);
-      map.fitBounds(bounds, { padding: [44, 44], maxZoom: 14 });
+      const routeKey = `${pickup.lat.toFixed(5)},${pickup.lng.toFixed(5)}->${dropoff.lat.toFixed(5)},${dropoff.lng.toFixed(5)}`;
+      if (lastRouteKeyRef.current !== routeKey) {
+        lastRouteKeyRef.current = routeKey;
+        const bounds = L.latLngBounds(coords);
+        if (driver) bounds.extend([driver.lat, driver.lng]);
+        map.fitBounds(bounds, { padding: [44, 44], maxZoom: 14 });
+      }
     };
 
     const controller = new AbortController();

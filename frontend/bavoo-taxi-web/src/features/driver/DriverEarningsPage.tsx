@@ -36,6 +36,13 @@ export function DriverEarningsPage() {
       }>("/api/v1/drivers/me/payout-destinations"),
   });
 
+  const { data: stats } = useQuery({
+    queryKey: ["driver-stats"],
+    queryFn: () =>
+      apiFetch<{ rating_avg: number; total_rides: number; acceptance_rate: number }>("/api/v1/drivers/me/stats"),
+    retry: false,
+  });
+
   const addPayout = useMutation({
     mutationFn: () =>
       apiFetch("/api/v1/drivers/me/payout-destinations", {
@@ -59,6 +66,23 @@ export function DriverEarningsPage() {
             {formatMoney(data?.available_minor ?? 0, data?.currency ?? "USD")}
           </p>
         </div>
+
+        {stats && (
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-2xl border border-border bg-card p-3 text-center">
+              <p className="text-[11px] text-muted-foreground">Rating</p>
+              <p className="text-base font-bold mt-0.5">{stats.rating_avg.toFixed(1)} ★</p>
+            </div>
+            <div className="rounded-2xl border border-border bg-card p-3 text-center">
+              <p className="text-[11px] text-muted-foreground">Trips</p>
+              <p className="text-base font-bold mt-0.5">{stats.total_rides}</p>
+            </div>
+            <div className="rounded-2xl border border-border bg-card p-3 text-center">
+              <p className="text-[11px] text-muted-foreground">Acceptance</p>
+              <p className="text-base font-bold mt-0.5">{stats.acceptance_rate.toFixed(0)}%</p>
+            </div>
+          </div>
+        )}
 
         <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">

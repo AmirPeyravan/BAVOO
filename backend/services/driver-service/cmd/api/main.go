@@ -336,6 +336,28 @@ func main() {
 		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": pid.String()})
 	})))
 
+	mux.Handle("GET /api/v1/drivers/me/stats", authMW(auth.RequirePermission("driver.profile:manage_own", func(w http.ResponseWriter, r *http.Request) {
+		claims, _ := auth.ClaimsFromContext(r.Context())
+		var rating, accRate float64
+		var totalRides int
+		var onb, avail string
+		err := pool.QueryRow(r.Context(), `
+			SELECT rating_avg, total_rides, acceptance_rate, onboarding_status, availability_status
+			FROM driver_profiles WHERE account_id = $1
+		`, claims.Subject).Scan(&rating, &totalRides, &accRate, &onb, &avail)
+		if err != nil {
+			httpx.WriteError(w, http.StatusNotFound, "not_found", "driver profile not found")
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+			"rating_avg":          rating,
+			"total_rides":         totalRides,
+			"acceptance_rate":     accRate,
+			"onboarding_status":   onb,
+			"availability_status": avail,
+		})
+	})))
+
 	port := config.EnvString("PORT", "8083")
 	handler := httpx.RecoverMiddleware(log)(httpx.RequestIDMiddleware(log)(mux))
 	if err := httpx.ServeWithGracefulShutdown(":"+port, handler, log); err != nil {

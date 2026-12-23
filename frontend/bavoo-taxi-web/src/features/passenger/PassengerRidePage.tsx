@@ -14,10 +14,13 @@ import {
   Clock,
   Users,
   Crosshair,
+  MessageCircle,
+  Plus,
 } from "lucide-react";
 import { MobileShell } from "@/layouts/MobileShell";
 import { IranMap, type Coords, type NearbyDriverPin } from "@/components/map/IranMap";
 import { VehicleIcon } from "@/components/brand/VehicleIcons";
+import { RideChatSheet } from "@/components/chat/RideChatSheet";
 import { StatefulButton, type ButtonState } from "@/components/motion/button/stateful";
 import { Button } from "@/components/motion/button";
 import { Input } from "@/components/motion/input";
@@ -89,6 +92,9 @@ export function PassengerRidePage() {
   const [activeRideId, setActiveRideId] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [stopAddr, setStopAddr] = useState("");
   const [sosSummary, setSosSummary] = useState("Emergency assistance needed on active ride");
   const [rating, setRating] = useState(5);
   const [rated, setRated] = useState(false);
@@ -265,6 +271,20 @@ export function PassengerRidePage() {
       setSosOpen(false);
       toast.success("Safety alert sent to Bavoo Safety Team");
     },
+  });
+
+  const addStopMutation = useMutation({
+    mutationFn: () =>
+      apiFetch(`/api/v1/rides/${activeRideId}/stops`, {
+        method: "POST",
+        body: JSON.stringify({ address: stopAddr, lat: pickupCoords.lat, lng: pickupCoords.lng }),
+      }),
+    onSuccess: () => {
+      setStopOpen(false);
+      setStopAddr("");
+      toast.success("Stop added to ride");
+    },
+    onError: (e: any) => toast.error(e?.message || "Could not add stop"),
   });
 
   const isPinMode = stage === "pin_pickup" ? "pickup" : stage === "pin_dropoff" ? "dropoff" : null;
@@ -621,14 +641,26 @@ export function PassengerRidePage() {
                 </div>
               </div>
             ) : (
-              ["REQUESTED", "SEARCHING", "DRIVER_ASSIGNED", "DRIVER_ARRIVING"].includes(activeRide.status) && (
-                <Button
-                  variant="secondary"
-                  className="w-full h-10 rounded-xl text-destructive border border-destructive/30"
-                  onClick={() => cancelMutation.mutate()}
-                >
-                  <XCircle className="h-4 w-4 mr-1.5" /> Cancel Ride
-                </Button>
+              ["REQUESTED", "SEARCHING", "DRIVER_ASSIGNED", "DRIVER_ARRIVING", "DRIVER_ARRIVED", "IN_PROGRESS"].includes(activeRide.status) && (
+                <div className="flex gap-2">
+                  {activeRide.driver_account_id && (
+                    <Button variant="secondary" className="h-10 rounded-xl flex-1" onClick={() => setChatOpen(true)}>
+                      <MessageCircle className="h-4 w-4 mr-1.5" /> Chat
+                    </Button>
+                  )}
+                  <Button variant="secondary" className="h-10 rounded-xl flex-1" onClick={() => setStopOpen(true)}>
+                    <Plus className="h-4 w-4 mr-1.5" /> Add Stop
+                  </Button>
+                  {["REQUESTED", "SEARCHING", "DRIVER_ASSIGNED", "DRIVER_ARRIVING"].includes(activeRide.status) && (
+                    <Button
+                      variant="secondary"
+                      className="h-10 rounded-xl text-destructive border border-destructive/30 px-3"
+                      onClick={() => cancelMutation.mutate()}
+                    >
+                      <XCircle className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
               )
             )}
           </div>
@@ -679,6 +711,23 @@ export function PassengerRidePage() {
             onClick={() => sosMutation.mutate()}
           >
             Send Emergency Alert
+          </StatefulButton>
+        </div>
+      </BottomSheet>
+
+      {activeRideId && (
+        <RideChatSheet rideId={activeRideId} open={chatOpen} onOpenChange={setChatOpen} selfRole="passenger" />
+      )}
+
+      <BottomSheet open={stopOpen} onOpenChange={setStopOpen} title="Add Stop" description="Add an intermediate stop">
+        <div className="p-4 space-y-3">
+          <Input label="Stop Address" value={stopAddr} onChange={setStopAddr} placeholder="Valiasr Square, Tehran" />
+          <StatefulButton
+            className="w-full h-11 rounded-xl"
+            state={addStopMutation.isPending ? "loading" : "idle"}
+            onClick={() => addStopMutation.mutate()}
+          >
+            Confirm Stop
           </StatefulButton>
         </div>
       </BottomSheet>

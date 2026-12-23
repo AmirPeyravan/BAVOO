@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { MapPin, CheckCircle2, X } from "lucide-react";
+import { MapPin, CheckCircle2, X, MessageCircle } from "lucide-react";
 import { MobileShell } from "@/layouts/MobileShell";
 import { IranMap } from "@/components/map/IranMap";
+import { RideChatSheet } from "@/components/chat/RideChatSheet";
 import { SlideActionButton } from "@/components/motion/slide-action-button";
 import { StatefulButton } from "@/components/motion/button/stateful";
+import { Button } from "@/components/motion/button";
 import { Input } from "@/components/motion/input";
 import { Switch } from "@/components/motion/switch";
 import { Loader } from "@/components/motion/loader";
@@ -57,6 +59,7 @@ export function DriverHomePage() {
   const qc = useQueryClient();
   const [fullName, setFullName] = useState("Alex Mercer");
   const [plate, setPlate] = useState("BAV-402");
+  const [chatOpen, setChatOpen] = useState(false);
   const isDriverRole = user?.roles.includes("driver") ?? false;
 
   const { data: driver, isLoading } = useQuery({
@@ -279,13 +282,18 @@ export function DriverHomePage() {
                   const step = nextStep(activeRide.status);
                   if (!step) return null;
                   return (
-                    <SlideActionButton
-                      className="w-full"
-                      completeLabel="Confirmed"
-                      onComplete={() => transitionRide.mutate({ rideId: activeRide.id, status: step.next })}
-                    >
-                      {step.label}
-                    </SlideActionButton>
+                    <div className="space-y-2">
+                      <SlideActionButton
+                        className="w-full"
+                        completeLabel="Confirmed"
+                        onComplete={() => transitionRide.mutate({ rideId: activeRide.id, status: step.next })}
+                      >
+                        {step.label}
+                      </SlideActionButton>
+                      <Button variant="secondary" className="w-full h-9 rounded-xl text-xs" onClick={() => setChatOpen(true)}>
+                        <MessageCircle className="h-3.5 w-3.5 mr-1.5" /> Message Passenger
+                      </Button>
+                    </div>
                   );
                 })()}
               </div>
@@ -331,6 +339,10 @@ export function DriverHomePage() {
           ) : null}
         </div>
       </div>
+
+      {activeRide && (
+        <RideChatSheet rideId={activeRide.id} open={chatOpen} onOpenChange={setChatOpen} selfRole="driver" />
+      )}
     </MobileShell>
   );
 }
