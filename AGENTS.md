@@ -18,6 +18,7 @@ These rules are mandatory for all human engineers and AI coding agents working i
 - No business logic in HTTP handlers.
 - Never use floating-point numbers (`float32`/`float64`) for monetary amounts. Always use `int64` minor units + ISO 4217 currency code.
 - Financial operations must use immutable double-entry ledger records and idempotency keys.
+- **TDD Mandatory (Red → Green → Refactor):** Write table-driven domain tests, HTTP contract tests (`httptest`), and idempotency/concurrency tests before or alongside implementation. All Go tests must pass with `go test -race ./...`. See `docs/development/testing-tdd.md`.
 
 ## 3. Security Rules
 
