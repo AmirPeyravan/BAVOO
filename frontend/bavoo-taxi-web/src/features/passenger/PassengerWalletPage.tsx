@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { MobileShell } from "@/layouts/MobileShell";
@@ -6,6 +7,7 @@ import { toast } from "@/components/motion/animated-toast-stack";
 import { apiFetch, formatMoney } from "@/services/api";
 
 export function PassengerWalletPage() {
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ["wallet-me"],
@@ -34,8 +36,9 @@ export function PassengerWalletPage() {
 
   return (
     <MobileShell mode="passenger" title="Taxi Wallet">
-      <div className="p-4 space-y-5">
+      <div className="p-4 space-y-5 flex flex-col items-center">
         <WalletCard
+          className="max-w-full bg-card"
           accounts={[
             {
               id: "taxi-wallet",
@@ -45,31 +48,36 @@ export function PassengerWalletPage() {
           ]}
           balance={(data?.balance_minor ?? 0) / 100}
           balancePrefix="$"
+          onSend={() => navigate("/passenger")}
           onDeposit={() => topup.mutate()}
+          onSwap={() => navigate("/passenger/history")}
+          onBuy={() => toast.info("Sandbox card is active for payments")}
           labels={{
             send: "Pay Ride",
             deposit: "Top Up $25",
             swap: "History",
-            buy: "Add Card",
+            buy: "Cards",
           }}
         />
 
-        <div className="space-y-2">
+        <div className="w-full space-y-2">
           <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Ledger History</h3>
           {(data?.entries ?? []).length === 0 ? (
-            <p className="text-xs text-muted-foreground py-6 text-center">No wallet transactions yet.</p>
+            <p className="text-xs text-muted-foreground py-6 text-center rounded-2xl border border-dashed border-border">
+              No wallet transactions yet.
+            </p>
           ) : (
             <div className="space-y-2">
               {(data?.entries ?? []).map((e) => (
                 <div
                   key={e.id}
-                  className="flex items-center justify-between p-3 rounded-xl border border-border bg-card text-sm"
+                  className="flex items-center justify-between p-3.5 rounded-2xl border border-border bg-card text-sm"
                 >
                   <div className="flex items-center gap-2.5">
                     {e.direction === "CREDIT" ? (
-                      <ArrowDownLeft className="h-4 w-4 text-success" />
+                      <ArrowDownLeft className="h-4 w-4 text-success shrink-0" />
                     ) : (
-                      <ArrowUpRight className="h-4 w-4 text-destructive" />
+                      <ArrowUpRight className="h-4 w-4 text-destructive shrink-0" />
                     )}
                     <span className="text-xs font-medium">{e.description}</span>
                   </div>
