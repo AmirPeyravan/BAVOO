@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BavooEventEnvelope",
+  "type": "object",
+  "required": ["event_id", "event_type", "occurred_at", "correlation_id", "producer", "version", "payload"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "pattern": "^[a-z_]+\\.[a-z_]+\\.v[0-9]+$" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "correlation_id": { "type": "string" },
+    "producer": { "type": "string" },
+    "version": { "type": "string" },
+    "payload": { "type": "object" }
+  }
+}

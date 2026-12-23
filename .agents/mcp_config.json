@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "beui": {
+      "serverUrl": "https://mcp.beui.dev/mcp"
+    }
+  }
+}

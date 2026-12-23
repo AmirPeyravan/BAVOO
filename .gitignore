@@ -1,0 +1,14 @@
+# Dependencies & build outputs
+node_modules/
+frontend/bavoo-taxi-web/dist/
+bin/
+services/*/bin/
+services/*/*.exe
+*.out
+*.test
+
+# Environment & OS
+.env
+.env.local
+.DS_Store
+Thumbs.db
