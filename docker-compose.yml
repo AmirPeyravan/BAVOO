@@ -1,0 +1,245 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    environment:
+      POSTGRES_USER: bavoo_admin
+      POSTGRES_PASSWORD: bavoo_admin_dev_password
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bavoo_admin -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  identity-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: identity-service
+    environment:
+      PORT: "8081"
+      APP_ENV: development
+      DEV_OTP_MODE: "true"
+      DATABASE_URL: postgres://identity_user:identity_pass@postgres:5432/identity_db?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      NATS_URL: nats://nats:4222
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      nats: { condition: service_healthy }
+
+  passenger-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: passenger-service
+    environment:
+      PORT: "8082"
+      DATABASE_URL: postgres://passenger_user:passenger_pass@postgres:5432/passenger_db?sslmode=disable
+      JWKS_URL: http://identity-service:8081/.well-known/jwks.json
+      NATS_URL: nats://nats:4222
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres: { condition: service_healthy }
+      identity-service: { condition: service_started }
+
+  driver-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: driver-service
+    environment:
+      PORT: "8083"
+      DATABASE_URL: postgres://driver_user:driver_pass@postgres:5432/driver_db?sslmode=disable
+      JWKS_URL: http://identity-service:8081/.well-known/jwks.json
+      NATS_URL: nats://nats:4222
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres: { condition: service_healthy }
+      identity-service: { condition: service_started }
+      nats: { condition: service_healthy }
+
+  ride-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: ride-service
+    environment:
+      PORT: "8084"
+      DATABASE_URL: postgres://ride_user:ride_pass@postgres:5432/ride_db?sslmode=disable
+      JWKS_URL: http://identity-service:8081/.well-known/jwks.json
+      NATS_URL: nats://nats:4222
+      PRICING_URL: http://pricing-service:8087
+      DRIVER_URL: http://driver-service:8083
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+      identity-service: { condition: service_started }
+
+  dispatch-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: dispatch-service
+    environment:
+      PORT: "8085"
+      DATABASE_URL: postgres://dispatch_user:dispatch_pass@postgres:5432/dispatch_db?sslmode=disable
+      JWKS_URL: http://identity-service:8081/.well-known/jwks.json
+      REDIS_URL: redis://redis:6379/1
+      NATS_URL: nats://nats:4222
+      LOCATION_URL: http://location-service:8086
+      DRIVER_URL: http://driver-service:8083
+    ports:
+      - "8085:8085"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      nats: { condition: service_healthy }
+
+  location-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: location-service
+    environment:
+      PORT: "8086"
+      DATABASE_URL: postgres://location_user:location_pass@postgres:5432/location_db?sslmode=disable
+      JWKS_URL: http://identity-service:8081/.well-known/jwks.json
+      REDIS_URL: redis://redis:6379/2
+      NATS_URL: nats://nats:4222
+    ports:
+      - "8086:8086"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  pricing-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: pricing-service
+    environment:
+      PORT: "8087"
+      DATABASE_URL: postgres://pricing_user:pricing_pass@postgres:5432/pricing_db?sslmode=disable
+      JWKS_URL: http://identity-service:8081/.well-known/jwks.json
+      LOCATION_URL: http://location-service:8086
+    ports:
+      - "8087:8087"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  payment-wallet-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: payment-wallet-service
+    environment:
+      PORT: "8088"
+      DATABASE_URL: postgres://payment_user:payment_pass@postgres:5432/payment_db?sslmode=disable
+      JWKS_URL: http://identity-service:8081/.well-known/jwks.json
+      NATS_URL: nats://nats:4222
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: notification-service
+    environment:
+      PORT: "8089"
+      DATABASE_URL: postgres://notification_user:notification_pass@postgres:5432/notification_db?sslmode=disable
+      JWKS_URL: http://identity-service:8081/.well-known/jwks.json
+      NATS_URL: nats://nats:4222
+    ports:
+      - "8089:8089"
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+
+  operations-service:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/go-service.Dockerfile
+      args:
+        SERVICE_NAME: operations-service
+    environment:
+      PORT: "8090"
+      DATABASE_URL: postgres://operations_user:operations_pass@postgres:5432/operations_db?sslmode=disable
+      JWKS_URL: http://identity-service:8081/.well-known/jwks.json
+      NATS_URL: nats://nats:4222
+    ports:
+      - "8090:8090"
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+
+  gateway:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./infrastructure/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - identity-service
+      - passenger-service
+      - driver-service
+      - ride-service
+      - dispatch-service
+      - location-service
+      - pricing-service
+      - payment-wallet-service
+      - notification-service
+      - operations-service
+
+volumes:
+  pg_data:
+  redis_data:
