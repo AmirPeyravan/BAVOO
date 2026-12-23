@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/bavoo/bavoo/services/ride-service/internal/domain"
 )
@@ -34,5 +35,12 @@ func TestRideCapabilities(t *testing.T) {
 	}
 	if !domain.CanModifyDestination(domain.StatusInProgress) || domain.CanModifyDestination(domain.StatusCompleted) {
 		t.Fatal("destination modification allowed only on active assigned/in-progress rides")
+	}
+	now := time.Now().UTC()
+	if !domain.ValidateScheduleTime(now.Add(30*time.Minute), now) {
+		t.Fatal("expected +30m schedule to be valid")
+	}
+	if domain.ValidateScheduleTime(now.Add(5*time.Minute), now) {
+		t.Fatal("expected +5m schedule to be rejected (<15m lead time)")
 	}
 }

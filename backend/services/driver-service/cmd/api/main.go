@@ -281,6 +281,61 @@ func main() {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"decision": req.Decision, "driver_id": driverID})
 	})))
 
+	mux.Handle("GET /api/v1/drivers/me/payout-destinations", authMW(auth.RequirePermission("driver.profile:manage_own", func(w http.ResponseWriter, r *http.Request) {
+		claims, _ := auth.ClaimsFromContext(r.Context())
+		rows, err := pool.Query(r.Context(), `
+			SELECT pd.id, pd.provider, pd.account_mask, pd.is_verified
+			FROM payout_destinations pd
+			JOIN driver_profiles dp ON dp.id = pd.driver_id
+			WHERE dp.account_id = $1
+			ORDER BY pd.created_at DESC
+		`, claims.Subject)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "query failed")
+			return
+		}
+		defer rows.Close()
+		var list []map[string]any
+		for rows.Next() {
+			var pid, prov, mask string
+			var ver bool
+			if err := rows.Scan(&pid, &prov, &mask, &ver); err == nil {
+				list = append(list, map[string]any{"id": pid, "provider": prov, "account_mask": mask, "is_verified": ver})
+			}
+		}
+		if list == nil {
+			list = []map[string]any{}
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"payout_destinations": list})
+	})))
+
+	mux.Handle("POST /api/v1/drivers/me/payout-destinations", authMW(auth.RequirePermission("driver.profile:manage_own", func(w http.ResponseWriter, r *http.Request) {
+		claims, _ := auth.ClaimsFromContext(r.Context())
+		var req struct {
+			Provider    string `json:"provider"`
+			AccountMask string `json:"account_mask"`
+		}
+		if err := httpx.DecodeJSON(r, &req); err != nil || req.Provider == "" || req.AccountMask == "" {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_request", "provider and account_mask required")
+			return
+		}
+		var driverID string
+		if err := pool.QueryRow(r.Context(), `SELECT id FROM driver_profiles WHERE account_id = $1`, claims.Subject).Scan(&driverID); err != nil {
+			httpx.WriteError(w, http.StatusNotFound, "not_found", "driver profile not found")
+			return
+		}
+		pid := id.NewV7()
+		_, err := pool.Exec(r.Context(), `
+			INSERT INTO payout_destinations (id, driver_id, provider, account_mask, is_verified)
+			VALUES ($1, $2, $3, $4, TRUE)
+		`, pid, driverID, req.Provider, req.AccountMask)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "db_error", "insert failed")
+			return
+		}
+		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": pid.String()})
+	})))
+
 	port := config.EnvString("PORT", "8083")
 	handler := httpx.RecoverMiddleware(log)(httpx.RequestIDMiddleware(log)(mux))
 	if err := httpx.ServeWithGracefulShutdown(":"+port, handler, log); err != nil {

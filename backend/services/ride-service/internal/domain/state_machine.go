@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 const (
 	StatusRequested      = "REQUESTED"
@@ -43,4 +46,8 @@ func CanModifyDestination(status string) bool {
 		status == StatusDriverArriving ||
 		status == StatusDriverArrived ||
 		status == StatusInProgress
+}
+
+func ValidateScheduleTime(scheduledAt, now time.Time) bool {
+	return scheduledAt.After(now.Add(15 * time.Minute))
 }
